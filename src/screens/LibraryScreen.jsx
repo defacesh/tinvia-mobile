@@ -1,10 +1,11 @@
-
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
   View,
   Text,
   Pressable,
+  ScrollView,
   StyleSheet,
+  useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { FlashList } from '@shopify/flash-list';
@@ -19,9 +20,6 @@ import {
   Disc3,
   Mic2,
   Heart,
-  Headphones,
-  Sparkles,
-  Search,
 } from 'lucide-react-native';
 import { useNavigation } from '@react-navigation/native';
 
@@ -30,6 +28,7 @@ import { useLibraryStore } from '../store/libraryStore';
 import { usePlayerStore } from '../store/playerStore';
 import { TrackRow } from '../components/TrackRow';
 import { Artwork } from '../components/Artwork';
+import { Logo } from '../components/Logo';
 import { scanDeviceLibrary } from '../library/scanner';
 import { playTracks } from '../player/controller';
 import { TrackActionsSheet } from '../components/TrackActionsSheet';
@@ -37,393 +36,230 @@ import { LibraryStatus } from '../components/LibraryStatus';
 import { useT } from '../i18n/strings';
 import { useSettingsStore } from '../store/settingsStore';
 
+const VIEW_MODES = ['list', 'compact', 'grid'];
+
 export function LibraryScreen() {
   const { colors } = useTheme();
   const t = useT();
   const navigation = useNavigation();
+  const { width } = useWindowDimensions();
 
   const tracks = useLibraryStore((s) => s.tracks);
   const albums = useLibraryStore((s) => s.albums);
   const artists = useLibraryStore((s) => s.artists);
   const isScanning = useLibraryStore((s) => s.isScanning);
   const likedIds = useLibraryStore((s) => s.likedIds);
+  const lang = useSettingsStore((s) => s.language);
+  const isTurkish = lang === 'tr';
 
-  const currentTrack = usePlayerStore((s) =>
-    s.currentIndex >= 0 ? s.queue[s.currentIndex] : null
+  const currentTrackId = usePlayerStore((s) =>
+    s.currentIndex >= 0 ? s.queue[s.currentIndex]?.id : null
   );
 
   const [tab, setTab] = useState('songs');
   const [menuTrack, setMenuTrack] = useState(null);
+  const [listWidth, setListWidth] = useState(width);
 
   const viewMode = useSettingsStore((s) => s.libraryViewMode);
-  const setViewMode = useSettingsStore(
-    (s) => s.setLibraryViewMode
-  );
+  const setViewMode = useSettingsStore((s) => s.setLibraryViewMode);
 
   const favorites = useMemo(
     () => tracks.filter((track) => likedIds[track.id]),
     [tracks, likedIds]
   );
 
-  const isTurkish =
-    useSettingsStore((s) => s.language) === 'tr';
+  const border = colors.borderSubtle || colors.border || 'rgba(255,255,255,0.12)';
+  const outerPad = 14;
+  const cardGap = 10;
+  const cardPadding = 10;
+  const effectiveWidth = listWidth > 0 ? listWidth : width;
+  const cardWidth = Math.max(
+    128,
+    Math.floor((effectiveWidth - outerPad * 2 - cardGap) / 2)
+  );
+  const gridArtSize = Math.max(108, cardWidth - cardPadding * 2);
 
-  const tabs = [
-    {
-      id: 'songs',
-      label: t('songs'),
-      count: tracks.length,
-      icon: <Music2 size={15} />,
-    },
-    {
-      id: 'albums',
-      label: t('albums'),
-      count: albums.length,
-      icon: <Disc3 size={15} />,
-    },
-    {
-      id: 'artists',
-      label: t('artists'),
-      count: artists.length,
-      icon: <Mic2 size={15} />,
-    },
-    {
-      id: 'favorites',
-      label: t('favorites'),
-      count: favorites.length,
-      icon: <Heart size={15} />,
-    },
-  ];
+  const tabs = useMemo(
+    () => [
+      { id: 'songs', label: t('songs'), count: tracks.length, Icon: Music2 },
+      { id: 'albums', label: t('albums'), count: albums.length, Icon: Disc3 },
+      { id: 'artists', label: t('artists'), count: artists.length, Icon: Mic2 },
+      { id: 'favorites', label: t('favorites'), count: favorites.length, Icon: Heart },
+    ],
+    [t, tracks.length, albums.length, artists.length, favorites.length]
+  );
 
-  const onShuffle = () => {
+  const onShuffle = useCallback(() => {
     if (!tracks.length) return;
-
     usePlayerStore.getState().setShuffle(true);
+    void playTracks(tracks, Math.floor(Math.random() * tracks.length), {
+      kind: 'library',
+      label: t('songs'),
+    });
+  }, [tracks, t]);
 
-    void playTracks(
-      tracks,
-      Math.floor(Math.random() * tracks.length),
-      {
-        kind: 'library',
-        label: t('songs'),
-      }
-    );
-  };
+  const cycleViewMode = useCallback(() => {
+    const idx = VIEW_MODES.indexOf(viewMode);
+    setViewMode(VIEW_MODES[(idx + 1) % VIEW_MODES.length]);
+  }, [viewMode, setViewMode]);
 
-  const cycleViewMode = () => {
-    setViewMode(
-      viewMode === 'list'
-        ? 'compact'
-        : viewMode === 'compact'
-          ? 'grid'
-          : 'list'
-    );
-  };
+  const ViewModeIcon =
+    viewMode === 'grid' ? LayoutGrid : viewMode === 'compact' ? Rows3 : List;
 
-  const activeTab = tabs.find((item) => item.id === tab);
+  const supportsViewModes =
+    tab === 'songs' || tab === 'favorites' || tab === 'albums';
 
   return (
-    <SafeAreaView
-      style={[
-        styles.root,
-        { backgroundColor: colors.bg },
-      ]}
-      edges={['top']}
-    >
-      {/* HEADER */}
-
+    <SafeAreaView style={[styles.root, { backgroundColor: colors.bg }]} edges={['top']}>
       <View style={styles.header}>
-        <View style={styles.headerText}>
+        <View style={styles.headerLeft}>
           <View style={styles.brandRow}>
-            <View
-              style={[
-                styles.brandIcon,
-                { backgroundColor: colors.accent },
-              ]}
-            >
-              <Headphones
-                size={15}
-                color={colors.accentContrast}
-              />
-            </View>
-
-            <Text
-              style={[
-                styles.brandName,
-                { color: colors.text },
-              ]}
-            >
-              TINVIA
-            </Text>
-
-            <Sparkles
-              size={13}
-              color={colors.accent}
-            />
+            <Logo size={36} />
+            <Text style={[styles.brandName, { color: colors.text }]}>TINVIA</Text>
           </View>
-
-          <Text
-            style={[
-              styles.title,
-              { color: colors.text },
-            ]}
-          >
-            {t('library')}
-          </Text>
-
-          <Text
-            style={[
-              styles.subtitle,
-              { color: colors.textSecondary },
-            ]}
-          >
-            {tracks.length} {t('tracks')} · {albums.length}{' '}
-            {t('albums')}
+          <Text style={[styles.title, { color: colors.text }]}>{t('library')}</Text>
+          <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
+            {tracks.length} {t('tracks')} · {albums.length} {t('albums')}
           </Text>
         </View>
 
         <View style={styles.headerActions}>
-          <Pressable
-            onPress={cycleViewMode}
-            accessibilityRole="button"
-            accessibilityLabel={
-              isTurkish ? 'Görünümü değiştir' : 'Change view'
-            }
-            style={[
-              styles.iconButton,
-              {
-                backgroundColor: colors.surface1,
-                borderColor: colors.borderSubtle,
-              },
-            ]}
-          >
-            {viewMode === 'list' ? (
-              <List size={19} color={colors.text} />
-            ) : viewMode === 'compact' ? (
-              <Rows3 size={19} color={colors.text} />
-            ) : (
-              <LayoutGrid size={19} color={colors.text} />
-            )}
-          </Pressable>
+          {supportsViewModes ? (
+            <Pressable
+              onPress={cycleViewMode}
+              accessibilityRole="button"
+              accessibilityLabel={isTurkish ? 'Görünümü değiştir' : 'Change view'}
+              style={({ pressed }) => [
+                styles.iconButton,
+                {
+                  backgroundColor: colors.surface1,
+                  borderColor: border,
+                  opacity: pressed ? 0.75 : 1,
+                },
+              ]}
+            >
+              <ViewModeIcon size={18} color={colors.text} />
+            </Pressable>
+          ) : null}
 
           <Pressable
             onPress={onShuffle}
             accessibilityRole="button"
-            accessibilityLabel={
-              isTurkish ? 'Karışık çal' : 'Shuffle'
-            }
-            style={[
+            accessibilityLabel={isTurkish ? 'Karışık çal' : 'Shuffle'}
+            style={({ pressed }) => [
               styles.iconButton,
               {
                 backgroundColor: colors.surface1,
-                borderColor: colors.borderSubtle,
+                borderColor: border,
+                opacity: pressed ? 0.75 : 1,
               },
             ]}
           >
-            <Shuffle size={19} color={colors.text} />
+            <Shuffle size={18} color={colors.text} />
           </Pressable>
 
           <Pressable
             onPress={() => {
-              if (!isScanning) {
-                void scanDeviceLibrary();
-              }
+              if (!isScanning) void scanDeviceLibrary();
             }}
             accessibilityRole="button"
-            accessibilityLabel={
-              isTurkish ? 'Kitaplığı tara' : 'Refresh library'
-            }
-            style={[
+            accessibilityLabel={isTurkish ? 'Kitaplığı tara' : 'Refresh library'}
+            style={({ pressed }) => [
               styles.iconButton,
               {
                 backgroundColor: colors.surface1,
-                borderColor: colors.borderSubtle,
+                borderColor: border,
+                opacity: pressed ? 0.75 : 1,
               },
             ]}
           >
-            <RefreshCw
-              size={19}
-              color={
-                isScanning ? colors.accent : colors.text
-              }
-            />
+            <RefreshCw size={18} color={isScanning ? colors.accent : colors.text} />
           </Pressable>
         </View>
       </View>
-
-      {/* LIBRARY STATUS */}
 
       <View style={styles.status}>
         <LibraryStatus />
       </View>
 
-      {/* TABS */}
-
-      <View style={styles.tabsHeader}>
-        <Text
-          style={[
-            styles.tabsTitle,
-            { color: colors.text },
-          ]}
-        >
-          {isTurkish ? 'Koleksiyonun' : 'Your collection'}
-        </Text>
-
-        <Text
-          style={[
-            styles.tabsSubtitle,
-            { color: colors.textTertiary },
-          ]}
-        >
-          {isTurkish ? 'Göz at' : 'Browse'}
-        </Text>
-      </View>
-
-      <View style={styles.tabsContainer}>
-        {tabs.map((item) => {
-          const active = item.id === tab;
-
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.tabsScroll}
+        style={styles.tabsWrap}
+      >
+        {tabs.map(({ id, label, count, Icon }) => {
+          const active = id === tab;
           return (
             <Pressable
-              key={item.id}
-              onPress={() => setTab(item.id)}
-              accessibilityRole="button"
+              key={id}
+              onPress={() => setTab(id)}
+              accessibilityRole="tab"
               accessibilityState={{ selected: active }}
-              style={[
-                styles.tabButton,
+              style={({ pressed }) => [
+                styles.tabPill,
                 {
-                  backgroundColor: active
-                    ? colors.accentSoft
-                    : colors.surface1,
-                  borderColor: active
-                    ? colors.accent
-                    : colors.borderSubtle,
+                  backgroundColor: active ? colors.text : colors.surface1,
+                  borderColor: active ? colors.text : border,
+                  opacity: pressed ? 0.85 : 1,
                 },
               ]}
             >
-              <View
-                style={{
-                  color: active
-                    ? colors.accent
-                    : colors.textSecondary,
-                }}
-              >
-                {React.cloneElement(item.icon, {
-                  color: active
-                    ? colors.accent
-                    : colors.textSecondary,
-                })}
-              </View>
-
+              <Icon
+                size={16}
+                color={active ? colors.bg : colors.textSecondary}
+              />
               <Text
                 numberOfLines={1}
                 style={[
                   styles.tabLabel,
-                  {
-                    color: active
-                      ? colors.accent
-                      : colors.textSecondary,
-                  },
+                  { color: active ? colors.bg : colors.text },
                 ]}
               >
-                {item.label}
+                {label}
               </Text>
-
-              <Text
+              <View
                 style={[
-                  styles.tabCount,
+                  styles.countChip,
                   {
-                    color: active
-                      ? colors.accent
-                      : colors.textTertiary,
+                    backgroundColor: active
+                      ? 'rgba(0,0,0,0.16)'
+                      : colors.bgSurface,
                   },
                 ]}
               >
-                {item.count}
-              </Text>
+                <Text
+                  style={[
+                    styles.tabCount,
+                    { color: active ? colors.bg : colors.textSecondary },
+                  ]}
+                >
+                  {count}
+                </Text>
+              </View>
             </Pressable>
           );
         })}
-      </View>
+      </ScrollView>
 
-      {/* CONTENT HEADER */}
-
-      <View style={styles.contentHeader}>
-        <View>
-          <Text
-            style={[
-              styles.contentTitle,
-              { color: colors.text },
-            ]}
-          >
-            {activeTab?.label}
-          </Text>
-
-          <Text
-            style={[
-              styles.contentSubtitle,
-              { color: colors.textSecondary },
-            ]}
-          >
-            {activeTab?.count}{' '}
-            {isTurkish ? 'öğe' : 'items'}
-          </Text>
-        </View>
-
-        {tab === 'songs' || tab === 'favorites' ? (
-          <View
-            style={[
-              styles.viewBadge,
-              { backgroundColor: colors.surface1 },
-            ]}
-          >
-            {viewMode === 'grid' ? (
-              <LayoutGrid
-                size={14}
-                color={colors.textSecondary}
-              />
-            ) : viewMode === 'compact' ? (
-              <Rows3
-                size={14}
-                color={colors.textSecondary}
-              />
-            ) : (
-              <List
-                size={14}
-                color={colors.textSecondary}
-              />
-            )}
-
-            <Text
-              style={[
-                styles.viewBadgeText,
-                { color: colors.textSecondary },
-              ]}
-            >
-              {viewMode === 'grid'
-                ? isTurkish
-                  ? 'Izgara'
-                  : 'Grid'
-                : viewMode === 'compact'
-                  ? isTurkish
-                    ? 'Kompakt'
-                    : 'Compact'
-                  : isTurkish
-                    ? 'Liste'
-                    : 'List'}
-            </Text>
-          </View>
-        ) : null}
-      </View>
-
-      {/* TABS CONTENT */}
-
-      <View style={styles.listContainer}>
+      <View
+        style={styles.listContainer}
+        onLayout={(e) => {
+          const w = e.nativeEvent?.layout?.width;
+          if (typeof w === 'number' && w > 0 && w !== listWidth) {
+            setListWidth(w);
+          }
+        }}
+      >
         {tab === 'songs' && (
           <SongsTab
             tracks={tracks}
-            currentTrackId={currentTrack?.id}
+            currentTrackId={currentTrackId}
             viewMode={viewMode}
+            cardWidth={cardWidth}
+            gridArtSize={gridArtSize}
+            cardGap={cardGap}
+            cardPadding={cardPadding}
             onMenu={setMenuTrack}
           />
         )}
@@ -432,11 +268,12 @@ export function LibraryScreen() {
           <AlbumsTab
             albums={albums}
             tracks={tracks}
-            onOpen={(id) =>
-              navigation.navigate('AlbumDetail', {
-                albumId: id,
-              })
-            }
+            viewMode={viewMode}
+            cardWidth={cardWidth}
+            gridArtSize={gridArtSize}
+            cardGap={cardGap}
+            cardPadding={cardPadding}
+            onOpen={(id) => navigation.navigate('AlbumDetail', { albumId: id })}
           />
         )}
 
@@ -444,135 +281,110 @@ export function LibraryScreen() {
           <ArtistsTab
             artists={artists}
             tracks={tracks}
-            onOpen={(id) =>
-              navigation.navigate('ArtistDetail', {
-                artistId: id,
-              })
-            }
+            onOpen={(id) => navigation.navigate('ArtistDetail', { artistId: id })}
           />
         )}
 
         {tab === 'favorites' && (
           <SongsTab
             tracks={favorites}
-            currentTrackId={currentTrack?.id}
+            currentTrackId={currentTrackId}
             viewMode={viewMode}
+            cardWidth={cardWidth}
+            gridArtSize={gridArtSize}
+            cardGap={cardGap}
+            cardPadding={cardPadding}
             onMenu={setMenuTrack}
             label={t('favorites')}
           />
         )}
       </View>
 
-      <TrackActionsSheet
-        track={menuTrack}
-        onClose={() => setMenuTrack(null)}
-      />
+      <TrackActionsSheet track={menuTrack} onClose={() => setMenuTrack(null)} />
     </SafeAreaView>
   );
 }
-
-/* SONGS TAB */
 
 function SongsTab({
   tracks,
   currentTrackId,
   viewMode,
+  cardWidth,
+  gridArtSize,
+  cardGap,
+  cardPadding,
   onMenu,
   label,
 }) {
   const { colors } = useTheme();
   const t = useT();
+  const border = colors.borderSubtle || colors.border || 'rgba(255,255,255,0.12)';
 
   if (!tracks.length) {
-    return (
-      <Empty
-        icon={<Music2 size={30} color={colors.accent} />}
-        title={t('noMusic')}
-        subtitle=" "
-      />
-    );
+    return <Empty icon={<Music2 size={28} color={colors.accent} />} title={t('noMusic')} />;
   }
 
   if (viewMode === 'grid') {
     return (
       <FlashList
         data={tracks}
-        key="grid"
+        key="songs-grid"
         numColumns={2}
+        estimatedItemSize={gridArtSize + 84}
         keyExtractor={(item) => item.id}
-        renderItem={({ item, index }) => (
-          <Pressable
-            onPress={() =>
-              void playTracks(
-                tracks,
-                index,
-                {
+        contentContainerStyle={styles.gridContent}
+        renderItem={({ item, index }) => {
+          const active = currentTrackId === item.id;
+          const isLeft = index % 2 === 0;
+          return (
+            <Pressable
+              onPress={() =>
+                void playTracks(tracks, index, {
                   kind: 'library',
                   label: label || t('songs'),
-                }
-              )
-            }
-            onLongPress={() => onMenu(item)}
-            style={({ pressed }) => [
-              styles.gridItem,
-              {
-                backgroundColor: pressed
-                  ? colors.surface1
-                  : colors.bgSurface,
-                borderColor: colors.border,
-              },
-            ]}
-          >
-            <View style={styles.gridArtwork}>
-              <Artwork
-                uri={item.artworkUri}
-                size={145}
-                radius={17}
-              />
-
-              <View
-                style={[
-                  styles.gridPlay,
-                  { backgroundColor: colors.accent },
-                ]}
-              >
-                <Play
-                  size={14}
-                  color={colors.accentContrast}
-                  fill={colors.accentContrast}
-                />
-              </View>
-            </View>
-
-            <Text
-              numberOfLines={1}
-              style={[
-                styles.gridTitle,
+                })
+              }
+              onLongPress={() => onMenu(item)}
+              style={({ pressed }) => [
+                styles.gridCard,
                 {
-                  color:
-                    currentTrackId === item.id
-                      ? colors.accent
-                      : colors.text,
+                  width: cardWidth,
+                  padding: cardPadding,
+                  marginRight: isLeft ? cardGap / 2 : 0,
+                  marginLeft: isLeft ? 0 : cardGap / 2,
+                  marginBottom: cardGap,
+                  backgroundColor: colors.bgSurface,
+                  borderColor: active ? colors.accent : border,
+                  opacity: pressed ? 0.86 : 1,
                 },
               ]}
             >
-              {item.title}
-            </Text>
-
-            <Text
-              numberOfLines={1}
-              style={[
-                styles.gridSub,
-                { color: colors.textSecondary },
-              ]}
-            >
-              {item.artist}
-            </Text>
-          </Pressable>
-        )}
-        contentContainerStyle={{
-          paddingHorizontal: 12,
-          paddingBottom: 130,
+              <View
+                style={[
+                  styles.gridArtWrap,
+                  { width: gridArtSize, height: gridArtSize, borderRadius: 14 },
+                ]}
+              >
+                <Artwork uri={item.artworkUri} size={gridArtSize} radius={14} />
+                <View style={[styles.gridPlayBtn, { backgroundColor: colors.accent }]}>
+                  <Play
+                    size={14}
+                    color={colors.accentContrast}
+                    fill={colors.accentContrast}
+                  />
+                </View>
+              </View>
+              <Text
+                numberOfLines={1}
+                style={[styles.gridTitle, { color: active ? colors.accent : colors.text }]}
+              >
+                {item.title}
+              </Text>
+              <Text numberOfLines={1} style={[styles.gridSub, { color: colors.textSecondary }]}>
+                {item.artist}
+              </Text>
+            </Pressable>
+          );
         }}
       />
     );
@@ -581,153 +393,187 @@ function SongsTab({
   return (
     <FlashList
       data={tracks}
-      key={viewMode}
+      key={`songs-${viewMode}`}
+      estimatedItemSize={viewMode === 'compact' ? 56 : 70}
       keyExtractor={(item) => item.id}
+      contentContainerStyle={styles.listContent}
       renderItem={({ item, index }) => (
         <TrackRow
           track={item}
-          index={
-            viewMode === 'compact' ? index : undefined
-          }
+          index={viewMode === 'compact' ? index : undefined}
+          dense={viewMode === 'compact'}
           active={currentTrackId === item.id}
           onPress={() =>
-            void playTracks(
-              tracks,
-              index,
-              {
-                kind: 'library',
-                label: label || t('songs'),
-              }
-            )
+            void playTracks(tracks, index, {
+              kind: 'library',
+              label: label || t('songs'),
+            })
           }
           onLongPress={() => onMenu(item)}
         />
       )}
-      contentContainerStyle={{
-        paddingBottom: 130,
-      }}
     />
   );
 }
 
-/* ALBUMS TAB */
-
-function AlbumsTab({ albums, tracks, onOpen }) {
+function AlbumsTab({
+  albums,
+  tracks,
+  viewMode,
+  cardWidth,
+  gridArtSize,
+  cardGap,
+  cardPadding,
+  onOpen,
+}) {
   const { colors } = useTheme();
   const t = useT();
+  const border = colors.borderSubtle || colors.border || 'rgba(255,255,255,0.12)';
 
   const tracksByAlbum = useMemo(() => {
     const map = new Map();
-
     for (const track of tracks) {
       const key = `${track.album}__${track.artist}`;
       const list = map.get(key);
-
-      if (list) {
-        list.push(track);
-      } else {
-        map.set(key, [track]);
-      }
+      if (list) list.push(track);
+      else map.set(key, [track]);
     }
-
     return map;
   }, [tracks]);
 
   if (!albums.length) {
+    return <Empty icon={<Disc3 size={28} color={colors.accent} />} title={t('noMusic')} />;
+  }
+
+  if (viewMode === 'grid') {
     return (
-      <Empty
-        icon={<Disc3 size={30} color={colors.accent} />}
-        title={t('noMusic')}
-        subtitle=" "
+      <FlashList
+        data={albums}
+        key="albums-grid"
+        numColumns={2}
+        estimatedItemSize={gridArtSize + 80}
+        keyExtractor={(item) => item.id}
+        contentContainerStyle={styles.gridContent}
+        renderItem={({ item, index }) => {
+          const albumTracks = tracksByAlbum.get(item.id) || [];
+          const isLeft = index % 2 === 0;
+          return (
+            <Pressable
+              onPress={() => onOpen(item.id)}
+              style={({ pressed }) => [
+                styles.gridCard,
+                {
+                  width: cardWidth,
+                  padding: cardPadding,
+                  marginRight: isLeft ? cardGap / 2 : 0,
+                  marginLeft: isLeft ? 0 : cardGap / 2,
+                  marginBottom: cardGap,
+                  backgroundColor: colors.bgSurface,
+                  borderColor: border,
+                  opacity: pressed ? 0.86 : 1,
+                },
+              ]}
+            >
+              <View
+                style={[
+                  styles.gridArtWrap,
+                  { width: gridArtSize, height: gridArtSize, borderRadius: 14 },
+                ]}
+              >
+                <Artwork uri={item.artworkUri} size={gridArtSize} radius={14} />
+                {albumTracks.length > 0 ? (
+                  <Pressable
+                    onPress={(e) => {
+                      e.stopPropagation?.();
+                      void playTracks(albumTracks, 0, {
+                        kind: 'album',
+                        id: item.id,
+                        label: item.title,
+                      });
+                    }}
+                    style={[styles.gridPlayBtn, { backgroundColor: colors.accent }]}
+                  >
+                    <Play
+                      size={14}
+                      color={colors.accentContrast}
+                      fill={colors.accentContrast}
+                    />
+                  </Pressable>
+                ) : null}
+              </View>
+              <Text numberOfLines={1} style={[styles.gridTitle, { color: colors.text }]}>
+                {item.title}
+              </Text>
+              <Text numberOfLines={1} style={[styles.gridSub, { color: colors.textSecondary }]}>
+                {item.artist} · {item.trackCount}
+              </Text>
+            </Pressable>
+          );
+        }}
       />
     );
   }
 
+  const isCompact = viewMode === 'compact';
+
   return (
     <FlashList
       data={albums}
+      key={`albums-${viewMode}`}
+      estimatedItemSize={isCompact ? 64 : 82}
       keyExtractor={(item) => item.id}
+      contentContainerStyle={styles.listContent}
       renderItem={({ item }) => {
-        const albumTracks =
-          tracksByAlbum.get(item.id) || [];
-
+        const albumTracks = tracksByAlbum.get(item.id) || [];
         return (
-          <Pressable
-            onPress={() => onOpen(item.id)}
-            style={({ pressed }) => [
+          <View
+            style={[
               styles.collectionRow,
-              {
-                backgroundColor: pressed
-                  ? colors.surface1
-                  : 'transparent',
-              },
+              isCompact && styles.collectionRowCompact,
             ]}
           >
-            <Artwork
-              uri={item.artworkUri}
-              size={64}
-              radius={15}
-            />
-
-            <View style={styles.collectionMeta}>
-              <Text
-                numberOfLines={1}
-                style={[
-                  styles.collectionTitle,
-                  { color: colors.text },
-                ]}
-              >
-                {item.title}
-              </Text>
-
-              <Text
-                numberOfLines={1}
-                style={[
-                  styles.collectionSub,
-                  { color: colors.textSecondary },
-                ]}
-              >
-                {item.artist} · {item.trackCount} {t('tracks')}
-              </Text>
-            </View>
-
+            <Pressable
+              onPress={() => onOpen(item.id)}
+              style={({ pressed }) => [
+                styles.collectionMain,
+                { backgroundColor: pressed ? colors.surface1 : 'transparent' },
+              ]}
+            >
+              <Artwork
+                uri={item.artworkUri}
+                size={isCompact ? 48 : 62}
+                radius={isCompact ? 11 : 14}
+              />
+              <View style={styles.collectionMeta}>
+                <Text numberOfLines={1} style={[styles.collectionTitle, { color: colors.text }]}>
+                  {item.title}
+                </Text>
+                <Text numberOfLines={1} style={[styles.collectionSub, { color: colors.textSecondary }]}>
+                  {item.artist} · {item.trackCount} {t('tracks')}
+                </Text>
+              </View>
+            </Pressable>
             <Pressable
               onPress={() => {
                 if (albumTracks.length) {
-                  void playTracks(
-                    albumTracks,
-                    0,
-                    {
-                      kind: 'album',
-                      id: item.id,
-                      label: item.title,
-                    }
-                  );
+                  void playTracks(albumTracks, 0, {
+                    kind: 'album',
+                    id: item.id,
+                    label: item.title,
+                  });
                 }
               }}
               hitSlop={8}
-              style={[
-                styles.rowPlay,
-                { backgroundColor: colors.accentSoft },
-              ]}
+              style={[styles.rowPlay, { backgroundColor: colors.accentSoft }]}
             >
-              <Play
-                size={16}
-                color={colors.accent}
-                fill={colors.accent}
-              />
+              <Play size={15} color={colors.accent} fill={colors.accent} />
             </Pressable>
-          </Pressable>
+          </View>
         );
-      }}
-      contentContainerStyle={{
-        paddingBottom: 130,
       }}
     />
   );
 }
-
-/* ARTISTS TAB */
 
 function ArtistsTab({ artists, tracks, onOpen }) {
   const { colors } = useTheme();
@@ -735,404 +581,180 @@ function ArtistsTab({ artists, tracks, onOpen }) {
 
   const tracksByArtist = useMemo(() => {
     const map = new Map();
-
     for (const track of tracks) {
       const key = track.artist || 'Unknown Artist';
       const list = map.get(key);
-
-      if (list) {
-        list.push(track);
-      } else {
-        map.set(key, [track]);
-      }
+      if (list) list.push(track);
+      else map.set(key, [track]);
     }
-
     return map;
   }, [tracks]);
 
   if (!artists.length) {
-    return (
-      <Empty
-        icon={<Mic2 size={30} color={colors.accent} />}
-        title={t('noMusic')}
-        subtitle=" "
-      />
-    );
+    return <Empty icon={<Mic2 size={28} color={colors.accent} />} title={t('noMusic')} />;
   }
 
   return (
     <FlashList
       data={artists}
+      estimatedItemSize={78}
       keyExtractor={(item) => item.id}
+      contentContainerStyle={styles.listContent}
       renderItem={({ item }) => {
-        const artistTracks =
-          tracksByArtist.get(item.name) || [];
-
+        const artistTracks = tracksByArtist.get(item.name) || [];
         return (
-          <Pressable
-            onPress={() => onOpen(item.id)}
-            style={({ pressed }) => [
-              styles.collectionRow,
-              {
-                backgroundColor: pressed
-                  ? colors.surface1
-                  : 'transparent',
-              },
-            ]}
-          >
-            <Artwork
-              uri={item.artworkUri}
-              size={64}
-              radius={32}
-            />
-
-            <View style={styles.collectionMeta}>
-              <Text
-                numberOfLines={1}
-                style={[
-                  styles.collectionTitle,
-                  { color: colors.text },
-                ]}
-              >
-                {item.name}
-              </Text>
-
-              <Text
-                numberOfLines={1}
-                style={[
-                  styles.collectionSub,
-                  { color: colors.textSecondary },
-                ]}
-              >
-                {item.trackCount} {t('tracks')}
-              </Text>
-            </View>
-
+          <View style={styles.collectionRow}>
+            <Pressable
+              onPress={() => onOpen(item.id)}
+              style={({ pressed }) => [
+                styles.collectionMain,
+                { backgroundColor: pressed ? colors.surface1 : 'transparent' },
+              ]}
+            >
+              <Artwork uri={item.artworkUri} size={58} radius={29} />
+              <View style={styles.collectionMeta}>
+                <Text numberOfLines={1} style={[styles.collectionTitle, { color: colors.text }]}>
+                  {item.name}
+                </Text>
+                <Text numberOfLines={1} style={[styles.collectionSub, { color: colors.textSecondary }]}>
+                  {item.trackCount} {t('tracks')}
+                </Text>
+              </View>
+            </Pressable>
             <Pressable
               onPress={() => {
                 if (artistTracks.length) {
-                  void playTracks(
-                    artistTracks,
-                    0,
-                    {
-                      kind: 'artist',
-                      id: item.id,
-                      label: item.name,
-                    }
-                  );
+                  void playTracks(artistTracks, 0, {
+                    kind: 'artist',
+                    id: item.id,
+                    label: item.name,
+                  });
                 }
               }}
               hitSlop={8}
-              style={[
-                styles.rowPlay,
-                { backgroundColor: colors.accentSoft },
-              ]}
+              style={[styles.rowPlay, { backgroundColor: colors.accentSoft }]}
             >
-              <Play
-                size={16}
-                color={colors.accent}
-                fill={colors.accent}
-              />
+              <Play size={15} color={colors.accent} fill={colors.accent} />
             </Pressable>
-          </Pressable>
+          </View>
         );
-      }}
-      contentContainerStyle={{
-        paddingBottom: 130,
       }}
     />
   );
 }
 
-/* EMPTY STATE */
-
-function Empty({ icon, title, subtitle }) {
+function Empty({ icon, title }) {
   const { colors } = useTheme();
-
   return (
     <View style={styles.empty}>
-      <View
-        style={[
-          styles.emptyIcon,
-          { backgroundColor: colors.accentSoft },
-        ]}
-      >
-        {icon}
-      </View>
-
-      <Text
-        style={[
-          styles.emptyTitle,
-          { color: colors.text },
-        ]}
-      >
-        {title}
-      </Text>
-
-      {subtitle && subtitle.trim() ? (
-        <Text
-          style={[
-            styles.emptySubtitle,
-            { color: colors.textSecondary },
-          ]}
-        >
-          {subtitle}
-        </Text>
-      ) : null}
+      <View style={[styles.emptyIcon, { backgroundColor: colors.accentSoft }]}>{icon}</View>
+      <Text style={[styles.emptyTitle, { color: colors.text }]}>{title}</Text>
     </View>
   );
 }
 
-/* STYLES */
-
 const styles = StyleSheet.create({
-  root: {
-    flex: 1,
-  },
-
+  root: { flex: 1 },
   header: {
-    paddingHorizontal: 18,
-    paddingTop: 12,
-    paddingBottom: 16,
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 12,
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     justifyContent: 'space-between',
+    gap: 12,
   },
-
-  headerText: {
-    flex: 1,
-    minWidth: 0,
+  headerLeft: { flex: 1, minWidth: 0 },
+  brandRow: { flexDirection: 'row', alignItems: 'center', gap: 7, marginBottom: 6 },
+  brandName: { fontSize: 18, fontWeight: '800', letterSpacing: 2 },
+  title: { fontSize: 30, fontWeight: '800', letterSpacing: -0.7 },
+  subtitle: { fontSize: 12, marginTop: 3, fontVariant: ['tabular-nums'] },
+  headerActions: { flexDirection: 'row', gap: 8, paddingTop: 4 },
+  iconButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-
-  brandRow: {
+  status: { paddingHorizontal: 16, marginBottom: 10 },
+  tabsWrap: { flexGrow: 0, marginBottom: 12 },
+  tabsScroll: { paddingHorizontal: 16, gap: 8, alignItems: 'center' },
+  tabPill: {
+    minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    marginBottom: 13,
-  },
-
-  brandIcon: {
-    width: 27,
-    height: 27,
-    borderRadius: 9,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-
-  brandName: {
-    fontSize: 12,
-    fontWeight: '900',
-    letterSpacing: 2,
-  },
-
-  title: {
-    fontSize: 29,
-    fontWeight: '900',
-    letterSpacing: -0.8,
-  },
-
-  subtitle: {
-    fontSize: 12,
-    marginTop: 5,
-  },
-
-  headerActions: {
-    flexDirection: 'row',
-    gap: 7,
-    marginLeft: 10,
-  },
-
-  iconButton: {
-    width: 39,
-    height: 39,
-    borderRadius: 13,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-
-  status: {
-    paddingHorizontal: 18,
-    marginBottom: 16,
-  },
-
-  tabsHeader: {
-    paddingHorizontal: 18,
-    marginBottom: 11,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-
-  tabsTitle: {
-    fontSize: 17,
-    fontWeight: '800',
-  },
-
-  tabsSubtitle: {
-    fontSize: 11,
-    fontWeight: '600',
-  },
-
-  tabsContainer: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 7,
-    paddingHorizontal: 18,
-    paddingBottom: 17,
-  },
-
-  tabButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 10,
+    paddingHorizontal: 14,
     paddingVertical: 10,
-    borderRadius: 13,
-    borderWidth: 1,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
   },
-
-  tabLabel: {
-    fontSize: 11,
-    fontWeight: '700',
+  tabLabel: { fontSize: 14, fontWeight: '700', letterSpacing: -0.2 },
+  countChip: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 999,
   },
-
-  tabCount: {
-    fontSize: 10,
-    fontWeight: '700',
+  tabCount: { fontSize: 12, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  listContainer: { flex: 1 },
+  listContent: { paddingBottom: 132 },
+  gridContent: { paddingHorizontal: 14, paddingBottom: 132 },
+  gridCard: {
+    borderRadius: 18,
+    borderWidth: StyleSheet.hairlineWidth,
+    overflow: 'hidden',
   },
-
-  contentHeader: {
-    marginHorizontal: 18,
-    marginBottom: 9,
-    paddingTop: 2,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-
-  contentTitle: {
-    fontSize: 16,
-    fontWeight: '800',
-  },
-
-  contentSubtitle: {
-    fontSize: 11,
-    marginTop: 3,
-  },
-
-  viewBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    borderRadius: 10,
-  },
-
-  viewBadgeText: {
-    fontSize: 10,
-    fontWeight: '700',
-  },
-
-  listContainer: {
-    flex: 1,
-  },
-
-  collectionRow: {
-    minHeight: 84,
-    paddingHorizontal: 18,
-    paddingVertical: 10,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 13,
-    borderRadius: 14,
-  },
-
-  collectionMeta: {
-    flex: 1,
-    minWidth: 0,
-  },
-
-  collectionTitle: {
-    fontSize: 14,
-    fontWeight: '800',
-  },
-
-  collectionSub: {
-    fontSize: 11,
-    marginTop: 5,
-  },
-
-  rowPlay: {
-    width: 37,
-    height: 37,
-    borderRadius: 13,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-
-  gridItem: {
-    flex: 1,
-    margin: 6,
-    padding: 10,
-    borderRadius: 19,
-    borderWidth: 1,
-    alignItems: 'flex-start',
-  },
-
-  gridArtwork: {
-    position: 'relative',
-  },
-
-  gridPlay: {
+  gridArtWrap: { position: 'relative', overflow: 'hidden' },
+  gridPlayBtn: {
     position: 'absolute',
     right: 8,
     bottom: 8,
-    width: 31,
-    height: 31,
-    borderRadius: 11,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
   },
-
-  gridTitle: {
-    fontSize: 13,
-    fontWeight: '800',
-    marginTop: 11,
+  gridTitle: { fontSize: 13, fontWeight: '700', marginTop: 9, letterSpacing: -0.2 },
+  gridSub: { fontSize: 11, marginTop: 2 },
+  collectionRow: {
+    minHeight: 78,
+    paddingHorizontal: 16,
+    paddingVertical: 6,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
   },
-
-  gridSub: {
-    fontSize: 11,
-    marginTop: 4,
-  },
-
-  empty: {
+  collectionRowCompact: { minHeight: 62, paddingVertical: 4 },
+  collectionMain: {
     flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 4,
+    borderRadius: 12,
+  },
+  collectionMeta: { flex: 1, minWidth: 0 },
+  collectionTitle: { fontSize: 15, fontWeight: '700', letterSpacing: -0.25 },
+  collectionSub: { fontSize: 12, marginTop: 2 },
+  rowPlay: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
-    padding: 30,
   },
-
+  empty: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32 },
   emptyIcon: {
-    width: 66,
-    height: 66,
-    borderRadius: 22,
+    width: 64,
+    height: 64,
+    borderRadius: 20,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 16,
+    marginBottom: 14,
   },
-
-  emptyTitle: {
-    fontSize: 16,
-    fontWeight: '800',
-    textAlign: 'center',
-  },
-
-  emptySubtitle: {
-    fontSize: 12,
-    marginTop: 7,
-    textAlign: 'center',
-  },
+  emptyTitle: { fontSize: 16, fontWeight: '700', textAlign: 'center' },
 });
-

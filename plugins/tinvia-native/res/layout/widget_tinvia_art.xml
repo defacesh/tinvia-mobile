@@ -5,10 +5,10 @@
     android:layout_height="match_parent"
     android:orientation="vertical"
     android:padding="8dp"
-    android:background="@drawable/widget_bg">
+    android:background="@drawable/widget_glass">
 
     <ImageView
-        android:id="@+id/widget_art_image"
+        android:id="@+id/widget_art_cover"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
@@ -22,44 +22,41 @@
         android:layout_marginTop="6dp"
         android:maxLines="1"
         android:ellipsize="end"
-        android:textColor="#f4f4f6"
+        android:textColor="#F4F6FA"
         android:textSize="12sp"
         android:textStyle="bold"
         android:text="TINVIA" />
 
-    <LinearLayout
+    <FrameLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:gravity="center_vertical">
+        android:layout_height="38dp"
+        android:layout_marginTop="4dp">
 
-        <TextView
-            android:id="@+id/widget_art_artist"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:maxLines="1"
-            android:ellipsize="end"
-            android:textColor="#b0b0b6"
-            android:textSize="10sp"
-            android:text="" />
+        <ImageView
+            android:id="@+id/widget_art_toggle_bg"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:layout_gravity="center_horizontal|center_vertical"
+            android:contentDescription="@string/app_name" />
 
         <TextView
             android:id="@+id/widget_art_toggle"
-            android:layout_width="32dp"
-            android:layout_height="32dp"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:layout_gravity="center_horizontal|center_vertical"
             android:gravity="center"
-            android:textColor="#f43f5e"
-            android:textSize="14sp"
+            android:textColor="#14161A"
+            android:textSize="13sp"
             android:text="▶" />
 
         <TextView
             android:id="@+id/widget_art_next"
-            android:layout_width="32dp"
-            android:layout_height="32dp"
+            android:layout_width="34dp"
+            android:layout_height="36dp"
+            android:layout_gravity="end|center_vertical"
             android:gravity="center"
-            android:textColor="#f4f4f6"
-            android:textSize="13sp"
+            android:textColor="#E6E8EC"
+            android:textSize="12sp"
             android:text="⏭" />
-    </LinearLayout>
+    </FrameLayout>
 </LinearLayout>

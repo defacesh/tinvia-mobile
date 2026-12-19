@@ -1,4 +1,3 @@
-
 import React, { useEffect, useState } from 'react';
 import {
   View,
@@ -12,26 +11,19 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import * as DocumentPicker from 'expo-document-picker';
 import { useNavigation } from '@react-navigation/native';
 import {
-  Moon,
-  Sun,
   Monitor,
   Palette,
   Languages,
-  Music2,
   Headphones,
+  LayoutPanelTop,
   Timer,
-  Library,
+  ShieldCheck,
   RefreshCw,
   FolderOpen,
+  History,
   Trash2,
   Heart,
-  Clock,
-  Info,
   ChevronRight,
-  Sparkles,
-  Database,
-  Disc3,
-  Mic2,
 } from 'lucide-react-native';
 
 import { useTheme } from '../theme/ThemeProvider';
@@ -39,6 +31,7 @@ import { useSettingsStore } from '../store/settingsStore';
 import { useLibraryStore } from '../store/libraryStore';
 import { ACCENT_PRESETS } from '../theme/tokens';
 import { useT } from '../i18n/strings';
+import { Logo } from '../components/Logo';
 import { playTracks } from '../player/controller';
 import { resolveUriMetadata } from '../library/nativeMetadata';
 import { scanDeviceLibrary } from '../library/scanner';
@@ -59,42 +52,25 @@ export function SettingsScreen() {
   const lang = useSettingsStore((s) => s.language);
   const setLanguage = useSettingsStore((s) => s.setLanguage);
 
-  const miniPlayerStyle = useSettingsStore(
-    (s) => s.miniPlayerStyle
-  );
-  const setMiniPlayerStyle = useSettingsStore(
-    (s) => s.setMiniPlayerStyle
-  );
+  const miniPlayerStyle = useSettingsStore((s) => s.miniPlayerStyle);
+  const setMiniPlayerStyle = useSettingsStore((s) => s.setMiniPlayerStyle);
 
   const navBarStyle = useSettingsStore((s) => s.navBarStyle);
-  const setNavBarStyle = useSettingsStore(
-    (s) => s.setNavBarStyle
-  );
+  const setNavBarStyle = useSettingsStore((s) => s.setNavBarStyle);
 
-  const sleepTimerEndsAt = useSettingsStore(
-    (s) => s.sleepTimerEndsAt
-  );
-  const setSleepTimer = useSettingsStore(
-    (s) => s.setSleepTimer
-  );
+  const sleepTimerEndsAt = useSettingsStore((s) => s.sleepTimerEndsAt);
+  const setSleepTimer = useSettingsStore((s) => s.setSleepTimer);
 
   const [, setTick] = useState(0);
 
   useEffect(() => {
     if (!sleepTimerEndsAt) return;
-
-    const id = setInterval(() => {
-      setTick((x) => x + 1);
-    }, 30000);
-
+    const id = setInterval(() => setTick((x) => x + 1), 30000);
     return () => clearInterval(id);
   }, [sleepTimerEndsAt]);
 
   const sleepRemaining = sleepTimerEndsAt
-    ? Math.max(
-        0,
-        Math.ceil((sleepTimerEndsAt - Date.now()) / 60000)
-      )
+    ? Math.max(0, Math.ceil((sleepTimerEndsAt - Date.now()) / 60000))
     : 0;
 
   const sleepValue = !sleepTimerEndsAt
@@ -109,15 +85,15 @@ export function SettingsScreen() {
   const albums = useLibraryStore((s) => s.albums);
   const artists = useLibraryStore((s) => s.artists);
   const lastScanAt = useLibraryStore((s) => s.lastScanAt);
-  const likedCount = useLibraryStore(
-    (s) => Object.keys(s.likedIds).length
-  );
-  const recentCount = useLibraryStore(
-    (s) => s.recentlyPlayedIds.length
-  );
+  const likedCount = useLibraryStore((s) => Object.keys(s.likedIds).length);
+  const recentCount = useLibraryStore((s) => s.recentlyPlayedIds.length);
   const isScanning = useLibraryStore((s) => s.isScanning);
 
   const isTurkish = lang === 'tr';
+  const surface = colors.bgSurface || colors.surface1 || '#1C1C1E';
+  const separator = colors.borderSubtle || colors.border || 'rgba(255,255,255,0.1)';
+  const danger = colors.danger || '#FF453A';
+  const accentColor = colors.accent || '#A78BFA';
 
   const openAudioFile = async () => {
     try {
@@ -126,24 +102,17 @@ export function SettingsScreen() {
         multiple: true,
         copyToCacheDirectory: false,
       });
-
       if (res.canceled || !res.assets?.length) return;
 
       const picked = await Promise.all(
         res.assets.map(async (asset, index) => {
-          const meta = await resolveUriMetadata(
-            asset.uri
-          ).catch(() => null);
-
+          const meta = await resolveUriMetadata(asset.uri).catch(() => null);
           return {
             id: `picked:${asset.uri}:${index}`,
             uri: asset.uri,
             title:
               meta?.title ||
-              (asset.name || 'Audio file').replace(
-                /\.[^/.]+$/,
-                ''
-              ),
+              (asset.name || 'Audio file').replace(/\.[^/.]+$/, ''),
             artist: meta?.artist || 'Unknown Artist',
             album: meta?.album || 'Unknown Album',
             durationMs: meta?.durationMs || 0,
@@ -152,29 +121,20 @@ export function SettingsScreen() {
         })
       );
 
-      await playTracks(
-        picked,
-        0,
-        { kind: 'external', label: t('openFile') }
-      );
-    } catch (error) {
+      await playTracks(picked, 0, { kind: 'external', label: t('openFile') });
+    } catch {
       Alert.alert('TINVIA', t('cannotOpenFile'));
     }
   };
 
   const clearLibraryCache = () => {
     Alert.alert(
-      isTurkish
-        ? 'Kitaplık önbelleği temizlensin mi?'
-        : 'Clear library cache?',
+      isTurkish ? 'Kitaplık önbelleği temizlensin mi?' : 'Clear library cache?',
       isTurkish
         ? 'Bu işlem favorileri silmez.'
         : 'This does not remove favorites.',
       [
-        {
-          text: isTurkish ? 'Vazgeç' : 'Cancel',
-          style: 'cancel',
-        },
+        { text: isTurkish ? 'Vazgeç' : 'Cancel', style: 'cancel' },
         {
           text: isTurkish ? 'Temizle' : 'Clear',
           style: 'destructive',
@@ -182,13 +142,9 @@ export function SettingsScreen() {
             try {
               clearTracksDb();
             } catch (error) {
-              Alert.alert(
-                'TINVIA',
-                String(error?.message || error)
-              );
+              Alert.alert('TINVIA', String(error?.message || error));
               return;
             }
-
             useLibraryStore.getState().clearLibrary();
             void scanDeviceLibrary();
           },
@@ -199,118 +155,44 @@ export function SettingsScreen() {
 
   const clearFavorites = () => {
     Alert.alert(
-      isTurkish
-        ? 'Beğenilenler temizlensin mi?'
-        : 'Clear favorites?',
+      isTurkish ? 'Beğenilenler temizlensin mi?' : 'Clear favorites?',
       isTurkish
         ? 'Tüm favori kayıtların silinecek.'
         : 'All your favorite records will be removed.',
       [
-        {
-          text: isTurkish ? 'Vazgeç' : 'Cancel',
-          style: 'cancel',
-        },
+        { text: isTurkish ? 'Vazgeç' : 'Cancel', style: 'cancel' },
         {
           text: isTurkish ? 'Temizle' : 'Clear',
           style: 'destructive',
-          onPress: () =>
-            useLibraryStore.getState().clearFavorites(),
+          onPress: () => useLibraryStore.getState().clearFavorites(),
         },
       ]
     );
   };
 
   return (
-    <SafeAreaView
-      style={[
-        styles.root,
-        { backgroundColor: colors.bg },
-      ]}
-      edges={['top']}
-    >
+    <SafeAreaView style={[styles.root, { backgroundColor: colors.bg }]} edges={['top']}>
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.content}
       >
-        {/* HEADER */}
-
+        {/* BAŞLIK */}
         <View style={styles.header}>
-          <View>
-            <View style={styles.brandRow}>
-              <View
-                style={[
-                  styles.brandIcon,
-                  { backgroundColor: colors.accent },
-                ]}
-              >
-                <Headphones
-                  size={17}
-                  color={colors.accentContrast}
-                />
-              </View>
-
-              <Text
-                style={[
-                  styles.brandName,
-                  { color: colors.text },
-                ]}
-              >
-                TINVIA
-              </Text>
-            </View>
-
-            <Text
-              style={[
-                styles.headerTitle,
-                { color: colors.text },
-              ]}
-            >
-              {t('settings')}
-            </Text>
-
-            <Text
-              style={[
-                styles.headerSubtitle,
-                { color: colors.textSecondary },
-              ]}
-            >
-              {isTurkish
-                ? 'Deneyimini kişiselleştir.'
-                : 'Make it yours.'}
-            </Text>
-          </View>
-
-          <View
-            style={[
-              styles.headerDecoration,
-              { backgroundColor: colors.accentSoft },
-            ]}
-          >
-            <Sparkles
-              size={25}
-              color={colors.accent}
-            />
-          </View>
+          <Text style={[styles.pageTitle, { color: colors.text }]}>
+            {t('settings')}
+          </Text>
+          <Logo size={38} radius={12} />
         </View>
 
-        {/* APPEARANCE */}
-
-        <Section
-          title={isTurkish ? 'Görünüm' : 'Appearance'}
-          subtitle={
-            isTurkish
-              ? 'TINVIA tarzını belirle'
-              : 'Customize your TINVIA experience'
-          }
-          icon={<Palette size={18} color={colors.accent} />}
-          colors={colors}
-        >
-          <SettingRow
-            icon={<Monitor size={18} color={colors.accent} />}
+        {/* GÖRÜNÜM */}
+        <SectionLabel text={isTurkish ? 'Görünüm' : 'Appearance'} color={colors.textSecondary} />
+        <Group surface={surface} separator={separator}>
+          <ControlRow
+            icon={<Monitor size={18} color={accentColor} strokeWidth={1.9} />}
             label={t('theme')}
-            colors={colors}
+            color={colors.text}
           >
-            <Segmented
+            <SegmentedControl
               value={mode}
               options={[
                 { id: 'dark', label: t('dark') },
@@ -318,27 +200,18 @@ export function SettingsScreen() {
                 { id: 'system', label: t('system') },
               ]}
               onChange={setThemeMode}
+              colors={colors}
             />
-          </SettingRow>
+          </ControlRow>
 
-          <View style={styles.innerDivider}>
-            <View
-              style={[
-                styles.divider,
-                { backgroundColor: colors.borderSubtle },
-              ]}
-            />
-          </View>
-
-          <SettingRow
-            icon={<Sparkles size={18} color={colors.accent} />}
+          <ControlRow
+            icon={<Palette size={18} color={accentColor} strokeWidth={1.9} />}
             label={t('accent')}
-            colors={colors}
+            color={colors.text}
           >
             <View style={styles.swatches}>
               {ACCENT_PRESETS.map((opt) => {
                 const active = accent === opt.id;
-
                 return (
                   <Pressable
                     key={opt.id}
@@ -347,497 +220,188 @@ export function SettingsScreen() {
                     accessibilityState={{ selected: active }}
                     onPress={() => setAccent(opt.id)}
                     style={[
-                      styles.swatch,
-                      {
-                        backgroundColor: opt.value,
-                        borderColor: active
-                          ? colors.text
-                          : 'transparent',
-                        transform: [
-                          { scale: active ? 1.12 : 1 },
-                        ],
-                      },
+                      styles.swatchOuter,
+                      active && { borderColor: opt.value },
                     ]}
                   >
-                    {active ? (
-                      <View style={styles.swatchDot} />
-                    ) : null}
+                    <View style={[styles.swatchInner, { backgroundColor: opt.value }]} />
                   </Pressable>
                 );
               })}
             </View>
-          </SettingRow>
-        </Section>
+          </ControlRow>
 
-        {/* LANGUAGE */}
-
-        <Section
-          title={t('language')}
-          subtitle={
-            isTurkish
-              ? 'Uygulama dilini seç'
-              : 'Choose your app language'
-          }
-          icon={<Languages size={18} color={colors.accent} />}
-          colors={colors}
-        >
-          <SettingRow
-            icon={<Languages size={18} color={colors.accent} />}
+          <ControlRow
+            icon={<Languages size={18} color={accentColor} strokeWidth={1.9} />}
             label={t('language')}
-            colors={colors}
+            color={colors.text}
           >
-            <Segmented
+            <SegmentedControl
               value={lang}
               options={[
                 { id: 'tr', label: 'Türkçe' },
                 { id: 'en', label: 'English' },
               ]}
               onChange={setLanguage}
+              colors={colors}
             />
-          </SettingRow>
-        </Section>
+          </ControlRow>
+        </Group>
 
-        {/* PLAYER */}
-
-        <Section
-          title={isTurkish ? 'Oynatıcı' : 'Player'}
-          subtitle={
-            isTurkish
-              ? 'Dinleme deneyimini ayarla'
-              : 'Configure your listening experience'
-          }
-          icon={<Music2 size={18} color={colors.accent} />}
-          colors={colors}
-        >
-          <SettingRow
-            icon={<Headphones size={18} color={colors.accent} />}
-            label={
+        {/* OYNATICI */}
+        <SectionLabel text={isTurkish ? 'Oynatıcı' : 'Player'} color={colors.textSecondary} />
+        <Group surface={surface} separator={separator}>
+          <ControlRow
+            icon={<Headphones size={18} color={accentColor} strokeWidth={1.9} />}
+            label={isTurkish ? 'Mini oynatıcı' : 'Mini player'}
+            footer={
               isTurkish
-                ? 'Mini oynatıcı görünümü'
-                : 'Mini player style'
+                ? 'Klasik: çubuk altında. Yüzen/Kompakt: çubuk üstünde.'
+                : 'Bar: below nav bar. Floating/Compact: above nav bar.'
             }
-            colors={colors}
+            color={colors.text}
+            footerColor={colors.textTertiary}
           >
-            <Segmented
+            <SegmentedControl
               value={miniPlayerStyle}
               options={[
-                {
-                  id: 'bar',
-                  label: isTurkish ? 'Klasik' : 'Bar',
-                },
-                {
-                  id: 'floating',
-                  label: isTurkish ? 'Yüzen' : 'Floating',
-                },
-                {
-                  id: 'compact',
-                  label: isTurkish ? 'Kompakt' : 'Compact',
-                },
+                { id: 'bar', label: isTurkish ? 'Klasik' : 'Bar' },
+                { id: 'floating', label: isTurkish ? 'Yüzen' : 'Floating' },
+                { id: 'compact', label: isTurkish ? 'Kompakt' : 'Compact' },
               ]}
               onChange={setMiniPlayerStyle}
+              colors={colors}
             />
+          </ControlRow>
 
-            <Text
-              style={[
-                styles.helperText,
-                { color: colors.textTertiary },
-              ]}
-            >
-              {isTurkish
-                ? 'Klasik: navbar altında. Yüzen/Kompakt: navbar üstünde.'
-                : 'Bar: below navbar. Floating/Compact: above navbar.'}
-            </Text>
-          </SettingRow>
-
-          <View style={styles.innerDivider}>
-            <View
-              style={[
-                styles.divider,
-                { backgroundColor: colors.borderSubtle },
-              ]}
-            />
-          </View>
-
-          <SettingRow
-            icon={<Music2 size={18} color={colors.accent} />}
-            label={
-              isTurkish
-                ? 'Navbar görünümü'
-                : 'Navbar style'
-            }
-            colors={colors}
+          <ControlRow
+            icon={<LayoutPanelTop size={18} color={accentColor} strokeWidth={1.9} />}
+            label={isTurkish ? 'Alt çubuk' : 'Navigation bar'}
+            color={colors.text}
           >
-            <Segmented
+            <SegmentedControl
               value={navBarStyle}
               options={[
-                {
-                  id: 'default',
-                  label: isTurkish ? 'Varsayılan' : 'Default',
-                },
-                {
-                  id: 'compact',
-                  label: isTurkish ? 'Kompakt' : 'Compact',
-                },
-                {
-                  id: 'floating',
-                  label: isTurkish ? 'Yüzen' : 'Floating',
-                },
+                { id: 'default', label: isTurkish ? 'Varsayılan' : 'Default' },
+                { id: 'compact', label: isTurkish ? 'Kompakt' : 'Compact' },
+                { id: 'floating', label: isTurkish ? 'Yüzen' : 'Floating' },
               ]}
               onChange={setNavBarStyle}
+              colors={colors}
             />
-          </SettingRow>
+          </ControlRow>
 
-          <View style={styles.innerDivider}>
-            <View
-              style={[
-                styles.divider,
-                { backgroundColor: colors.borderSubtle },
-              ]}
-            />
-          </View>
-
-          <SettingRow
-            icon={<Timer size={18} color={colors.accent} />}
-            label={
-              isTurkish
-                ? 'Uyku zamanlayıcısı'
-                : 'Sleep timer'
+          <ControlRow
+            icon={<Timer size={18} color={accentColor} strokeWidth={1.9} />}
+            label={isTurkish ? 'Uyku zamanlayıcısı' : 'Sleep timer'}
+            footer={
+              sleepTimerEndsAt
+                ? isTurkish
+                  ? `${sleepRemaining} dakika kaldı`
+                  : `${sleepRemaining} minutes left`
+                : null
             }
-            colors={colors}
+            color={colors.text}
+            footerColor={accentColor}
           >
-            <Segmented
+            <SegmentedControl
               value={sleepValue}
               options={[
-                {
-                  id: 'off',
-                  label: isTurkish ? 'Kapalı' : 'Off',
-                },
-                {
-                  id: '15',
-                  label: `15 ${isTurkish ? 'dk' : 'min'}`,
-                },
-                {
-                  id: '30',
-                  label: `30 ${isTurkish ? 'dk' : 'min'}`,
-                },
-                {
-                  id: '60',
-                  label: `60 ${isTurkish ? 'dk' : 'min'}`,
-                },
+                { id: 'off', label: isTurkish ? 'Kapalı' : 'Off' },
+                { id: '15', label: isTurkish ? '15 dk' : '15m' },
+                { id: '30', label: isTurkish ? '30 dk' : '30m' },
+                { id: '60', label: isTurkish ? '60 dk' : '60m' },
               ]}
-              onChange={(value) =>
-                setSleepTimer(
-                  value === 'off' ? null : Number(value)
-                )
-              }
+              onChange={(v) => setSleepTimer(v === 'off' ? null : Number(v))}
+              colors={colors}
             />
+          </ControlRow>
+        </Group>
 
-            {sleepTimerEndsAt ? (
-              <View style={styles.timerInfo}>
-                <Clock
-                  size={14}
-                  color={colors.accent}
-                />
-
-                <Text
-                  style={[
-                    styles.helperText,
-                    { color: colors.textSecondary, marginTop: 0 },
-                  ]}
-                >
-                  {isTurkish
-                    ? `Kalan süre: ${sleepRemaining} dakika`
-                    : `Remaining: ${sleepRemaining} minutes`}
-                </Text>
-              </View>
-            ) : null}
-          </SettingRow>
-        </Section>
-
-        {/* LIBRARY */}
-
-        <Section
-          title={t('library')}
-          subtitle={
-            isTurkish
-              ? 'Müzik koleksiyonun'
-              : 'Your music collection'
-          }
-          icon={<Library size={18} color={colors.accent} />}
-          colors={colors}
-        >
-          <View
-            style={[
-              styles.statsCard,
-              {
-                backgroundColor: colors.bgSurface,
-                borderColor: colors.border,
-              },
-            ]}
-          >
-            <View style={styles.statsGrid}>
-              <MiniStat
-                icon={<Music2 size={18} color={colors.accent} />}
-                value={tracks.length}
-                label={t('songs')}
-                colors={colors}
-              />
-
-              <MiniStat
-                icon={<Disc3 size={18} color={colors.accent} />}
-                value={albums.length}
-                label={t('albums')}
-                colors={colors}
-              />
-
-              <MiniStat
-                icon={<Mic2 size={18} color={colors.accent} />}
-                value={artists.length}
-                label={t('artists')}
-                colors={colors}
-              />
-
-              <MiniStat
-                icon={<Heart size={18} color={colors.accent} />}
-                value={likedCount}
-                label={t('favorites')}
-                colors={colors}
-              />
-            </View>
-
-            <View
-              style={[
-                styles.lastScan,
-                { borderTopColor: colors.borderSubtle },
-              ]}
-            >
-              <Text
-                style={[
-                  styles.lastScanLabel,
-                  { color: colors.textSecondary },
-                ]}
-              >
-                {isTurkish ? 'Son tarama' : 'Last scan'}
-              </Text>
-
-              <Text
-                style={[
-                  styles.lastScanValue,
-                  { color: colors.text },
-                ]}
-                numberOfLines={1}
-              >
-                {lastScanAt
-                  ? new Date(lastScanAt).toLocaleString()
-                  : '-'}
-              </Text>
-            </View>
+        {/* KİTAPLIK */}
+        <SectionLabel text={t('library')} color={colors.textSecondary} />
+        <Group surface={surface} separator={separator}>
+          <View style={styles.metricsRow}>
+            <Metric value={tracks.length} label={t('songs')} color={accentColor} subColor={colors.textSecondary} />
+            <Metric value={albums.length} label={t('albums')} color={colors.text} subColor={colors.textSecondary} />
+            <Metric value={artists.length} label={t('artists')} color={colors.text} subColor={colors.textSecondary} />
+            <Metric value={likedCount} label={t('favorites')} color={colors.text} subColor={colors.textSecondary} />
           </View>
 
-          <ActionButton
-            icon={<Library size={19} color={colors.accent} />}
-            label={
-              isTurkish
-                ? 'Kitaplık sağlığı'
-                : 'Library health'
-            }
-            sub={
-              isTurkish
-                ? 'Yinelenen parçalar, eksik kapak ve metadata'
-                : 'Duplicates, missing artwork and metadata'
-            }
+          <InfoRow
+            label={isTurkish ? 'Son tarama' : 'Last scan'}
+            value={lastScanAt ? new Date(lastScanAt).toLocaleString() : '—'}
+            color={colors.text}
+            mutedColor={colors.textSecondary}
+          />
+
+          <NavRow
+            icon={<ShieldCheck size={18} color={accentColor} strokeWidth={1.9} />}
+            label={isTurkish ? 'Kitaplık sağlığı' : 'Library health'}
             onPress={() => navigation.navigate('Health')}
-            colors={colors}
+            color={colors.text}
+            chevronColor={colors.textTertiary}
           />
 
-          <ActionButton
-            icon={<RefreshCw size={19} color={colors.accent} />}
+          <NavRow
+            icon={<RefreshCw size={18} color={accentColor} strokeWidth={1.9} />}
             label={isScanning ? t('scanning') : t('scanDevice')}
-            sub={
-              isTurkish
-                ? 'Cihazdaki ses dosyalarını yeniden tara'
-                : 'Rescan audio files on this device'
-            }
             onPress={() => {
-              if (!isScanning) {
-                void scanDeviceLibrary();
-              }
+              if (!isScanning) void scanDeviceLibrary();
             }}
-            colors={colors}
             disabled={isScanning}
+            color={colors.text}
+            chevronColor={colors.textTertiary}
           />
 
-          <ActionButton
-            icon={<FolderOpen size={19} color={colors.accent} />}
+          <NavRow
+            icon={<FolderOpen size={18} color={accentColor} strokeWidth={1.9} />}
             label={t('openFile')}
-            sub={
-              isTurkish
-                ? 'Cihazından ses dosyası seç ve çal'
-                : 'Pick and play an audio file'
-            }
             onPress={openAudioFile}
-            colors={colors}
+            color={colors.text}
+            chevronColor={colors.textTertiary}
+          />
+        </Group>
+
+        {/* VERİ */}
+        <SectionLabel text={isTurkish ? 'Veri' : 'Data'} color={colors.textSecondary} />
+        <Group surface={surface} separator={separator}>
+          <NavRow
+            icon={<History size={18} color={colors.textSecondary} strokeWidth={1.9} />}
+            label={isTurkish ? 'Son çalınanları temizle' : 'Clear recently played'}
+            value={String(recentCount)}
+            onPress={() => useLibraryStore.getState().clearRecentlyPlayed()}
+            color={colors.text}
+            mutedColor={colors.textSecondary}
+            chevronColor={colors.textTertiary}
           />
 
-          <ActionButton
-            icon={<Trash2 size={19} color="#E05A6A" />}
-            label={
-              isTurkish
-                ? 'Kitaplık önbelleğini temizle'
-                : 'Clear library cache'
-            }
-            sub={
-              isTurkish
-                ? 'Tarama verilerini siler, müzikleri yeniden tarar'
-                : 'Removes scan data; music will be scanned again'
-            }
+          <NavRow
+            icon={<Trash2 size={18} color={danger} strokeWidth={1.9} />}
+            label={isTurkish ? 'Kitaplık önbelleğini temizle' : 'Clear library cache'}
             onPress={clearLibraryCache}
-            colors={colors}
-            danger
-          />
-        </Section>
-
-        {/* DATA */}
-
-        <Section
-          title={isTurkish ? 'Veri yönetimi' : 'Data management'}
-          subtitle={
-            isTurkish
-              ? 'Dinleme geçmişini ve kayıtlarını yönet'
-              : 'Manage your listening history and records'
-          }
-          icon={<Database size={18} color={colors.accent} />}
-          colors={colors}
-        >
-          <ActionButton
-            icon={<Clock size={19} color={colors.accent} />}
-            label={
-              isTurkish
-                ? 'Son çalınanları temizle'
-                : 'Clear recently played'
-            }
-            sub={`${recentCount} ${
-              isTurkish ? 'kayıt' : 'items'
-            }`}
-            onPress={() =>
-              useLibraryStore.getState().clearRecentlyPlayed()
-            }
-            colors={colors}
+            color={danger}
+            chevronColor={colors.textTertiary}
           />
 
-          <ActionButton
-            icon={<Heart size={19} color="#E05A6A" />}
-            label={
-              isTurkish
-                ? 'Beğenilenleri temizle'
-                : 'Clear favorites'
-            }
-            sub={`${likedCount} ${
-              isTurkish ? 'şarkı' : 'songs'
-            }`}
+          <NavRow
+            icon={<Heart size={18} color={danger} strokeWidth={1.9} />}
+            label={isTurkish ? 'Beğenilenleri temizle' : 'Clear favorites'}
+            value={String(likedCount)}
             onPress={clearFavorites}
-            colors={colors}
-            danger
+            color={danger}
+            mutedColor={colors.textSecondary}
+            chevronColor={colors.textTertiary}
           />
-        </Section>
+        </Group>
 
-        {/* ABOUT */}
-
-        <Section
-          title={t('about')}
-          subtitle={
-            isTurkish
-              ? 'TINVIA hakkında'
-              : 'About TINVIA'
-          }
-          icon={<Info size={18} color={colors.accent} />}
-          colors={colors}
-        >
-          <View
-            style={[
-              styles.aboutCard,
-              {
-                backgroundColor: colors.bgSurface,
-                borderColor: colors.border,
-              },
-            ]}
-          >
-            <View
-              style={[
-                styles.aboutIcon,
-                { backgroundColor: colors.accent },
-              ]}
-            >
-              <Headphones
-                size={26}
-                color={colors.accentContrast}
-              />
-            </View>
-
-            <Text
-              style={[
-                styles.aboutName,
-                { color: colors.text },
-              ]}
-            >
-              TINVIA
-            </Text>
-
-            <Text
-              style={[
-                styles.aboutVersion,
-                { color: colors.textSecondary },
-              ]}
-            >
-              {t('version')} {pkg.version}
-            </Text>
-
-            <View
-              style={[
-                styles.aboutDivider,
-                { backgroundColor: colors.borderSubtle },
-              ]}
-            />
-
-            <Text
-              style={[
-                styles.aboutDescription,
-                { color: colors.textTertiary },
-              ]}
-            >
-              Local music player for Android
-            </Text>
-          </View>
-        </Section>
-
-        {/* FOOTER */}
-
+        {/* HAKKINDA */}
         <View style={styles.footer}>
-          <View
-            style={[
-              styles.footerLine,
-              { backgroundColor: colors.border },
-            ]}
-          />
-
-          <Text
-            style={[
-              styles.footerBrand,
-              { color: colors.textTertiary },
-            ]}
-          >
-            TINVIA
+          <Text style={[styles.footerBrand, { color: colors.text }]}>
+            TINVIA · {pkg.version}
           </Text>
-
-          <Text
-            style={[
-              styles.footerText,
-              { color: colors.textTertiary },
-            ]}
-          >
-            {isTurkish
-              ? 'Müziğin, senin dünyan.'
-              : 'Your music. Your world.'}
+          <Text style={[styles.footerSub, { color: colors.textTertiary }]}>
+            {isTurkish ? 'Müziğin, senin dünyan.' : 'Your music. Your world.'}
           </Text>
         </View>
       </ScrollView>
@@ -845,123 +409,71 @@ export function SettingsScreen() {
   );
 }
 
-/* SECTION */
+function SectionLabel({ text, color }) {
+  return <Text style={[styles.sectionLabel, { color }]}>{text}</Text>;
+}
 
-function Section({ title, subtitle, icon, children }) {
-  const { colors } = useTheme();
-
+function Group({ surface, separator, children }) {
+  const items = React.Children.toArray(children).filter(Boolean);
   return (
-    <View style={styles.section}>
-      <View style={styles.sectionHeader}>
-        <View
-          style={[
-            styles.sectionIcon,
-            { backgroundColor: colors.accentSoft },
-          ]}
-        >
-          {icon}
-        </View>
-
-        <View style={styles.sectionHeading}>
-          <Text
-            style={[
-              styles.sectionTitle,
-              { color: colors.text },
-            ]}
-          >
-            {title}
-          </Text>
-
-          <Text
-            style={[
-              styles.sectionSubtitle,
-              { color: colors.textSecondary },
-            ]}
-          >
-            {subtitle}
-          </Text>
-        </View>
-      </View>
-
-      <View style={styles.sectionBody}>
-        {children}
-      </View>
+    <View style={[styles.group, { backgroundColor: surface, borderColor: separator }]}>
+      {items.map((child, idx) => (
+        <React.Fragment key={idx}>
+          {child}
+          {idx < items.length - 1 ? (
+            <View style={[styles.insetDivider, { backgroundColor: separator }]} />
+          ) : null}
+        </React.Fragment>
+      ))}
     </View>
   );
 }
 
-/* SETTING ROW */
-
-function SettingRow({ icon, label, children }) {
-  const { colors } = useTheme();
-
+function ControlRow({ icon, label, footer, color, footerColor, children }) {
   return (
-    <View
-      style={[
-        styles.settingCard,
-        {
-          backgroundColor: colors.bgSurface,
-          borderColor: colors.border,
-        },
-      ]}
-    >
-      <View style={styles.settingHeading}>
+    <View style={styles.controlRow}>
+      <View style={styles.rowTitleWrap}>
         {icon}
-
-        <Text
-          style={[
-            styles.settingLabel,
-            { color: colors.text },
-          ]}
-        >
-          {label}
-        </Text>
+        <Text style={[styles.rowLabel, { color }]}>{label}</Text>
       </View>
-
-      <View style={styles.settingContent}>
-        {children}
-      </View>
+      <View style={styles.controlArea}>{children}</View>
+      {footer ? (
+        <Text style={[styles.rowFooter, { color: footerColor }]}>{footer}</Text>
+      ) : null}
     </View>
   );
 }
 
-/* SEGMENTED */
-
-function Segmented({ value, options, onChange }) {
-  const { colors } = useTheme();
+function SegmentedControl({ value, options, onChange, colors }) {
+  const trackBg = colors.surface2 || colors.bg || 'rgba(120,120,128,0.18)';
+  const accentBg = colors.accent || '#A78BFA';
+  const accentText = colors.accentContrast || '#FFFFFF';
 
   return (
-    <View style={styles.segmented}>
+    <View style={[styles.segTrack, { backgroundColor: trackBg }]}>
       {options.map((opt) => {
         const active = opt.id === value;
-
         return (
           <Pressable
             key={opt.id}
             accessibilityRole="button"
-            accessibilityLabel={opt.label}
             accessibilityState={{ selected: active }}
             onPress={() => onChange(opt.id)}
-            style={[
-              styles.segment,
-              {
-                backgroundColor: active
-                  ? colors.accentSoft
-                  : colors.surface1,
-                borderColor: active
-                  ? colors.accent
-                  : colors.borderSubtle,
-              },
+            style={({ pressed }) => [
+              styles.segItem,
+              active && { backgroundColor: accentBg },
+              { opacity: pressed ? 0.8 : 1 },
             ]}
           >
             <Text
-              style={{
-                color: active
-                  ? colors.accent
-                  : colors.textSecondary,
-                fontSize: 12,
-                fontWeight: active ? '800' : '600',
-              }}
+              numberOfLines={1}
+              style={[
+                styles.segText,
+                {
+                  color: active ? accentText : colors.textSecondary,
+                  fontWeight: active ? '600' : '500',
+                },
+              ]}
             >
               {opt.label}
             </Text>
@@ -972,438 +484,195 @@ function Segmented({ value, options, onChange }) {
   );
 }
 
-/* MINI STAT */
-
-function MiniStat({ icon, value, label, colors }) {
+function Metric({ value, label, color, subColor }) {
   return (
-    <View style={styles.miniStat}>
-      <View
-        style={[
-          styles.miniStatIcon,
-          { backgroundColor: colors.surface1 },
-        ]}
-      >
-        {icon}
-      </View>
+    <View style={styles.metric}>
+      <Text style={[styles.metricValue, { color }]}>{value}</Text>
+      <Text style={[styles.metricLabel, { color: subColor }]}>{label}</Text>
+    </View>
+  );
+}
 
-      <Text
-        style={[
-          styles.miniStatValue,
-          { color: colors.text },
-        ]}
-      >
+function InfoRow({ label, value, color, mutedColor }) {
+  return (
+    <View style={styles.singleRow}>
+      <Text style={[styles.rowLabel, { color }]}>{label}</Text>
+      <Text numberOfLines={1} style={[styles.rowValue, { color: mutedColor }]}>
         {value}
-      </Text>
-
-      <Text
-        style={[
-          styles.miniStatLabel,
-          { color: colors.textSecondary },
-        ]}
-      >
-        {label}
       </Text>
     </View>
   );
 }
 
-/* ACTION BUTTON */
-
-function ActionButton({
-  icon,
-  label,
-  sub,
-  onPress,
-  colors,
-  danger,
-  disabled,
-}) {
+function NavRow({ icon, label, value, onPress, disabled, color, mutedColor, chevronColor }) {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={label}
       disabled={disabled}
       onPress={onPress}
-      style={[
-        styles.actionCard,
-        {
-          backgroundColor: colors.bgSurface,
-          borderColor: colors.border,
-          opacity: disabled ? 0.55 : 1,
-        },
+      style={({ pressed }) => [
+        styles.singleRow,
+        { opacity: disabled ? 0.45 : pressed ? 0.65 : 1 },
       ]}
     >
-      <View
-        style={[
-          styles.actionIcon,
-          {
-            backgroundColor: danger
-              ? 'rgba(224,90,106,0.10)'
-              : colors.surface1,
-          },
-        ]}
-      >
+      <View style={styles.rowTitleWrap}>
         {icon}
+        <Text style={[styles.rowLabel, { color }]}>{label}</Text>
       </View>
-
-      <View style={styles.actionContent}>
-        <Text
-          style={[
-            styles.actionLabel,
-            {
-              color: danger ? '#E05A6A' : colors.text,
-            },
-          ]}
-        >
-          {label}
-        </Text>
-
-        {sub ? (
-          <Text
-            style={[
-              styles.actionSub,
-              { color: colors.textSecondary },
-            ]}
-          >
-            {sub}
-          </Text>
+      <View style={styles.rowRight}>
+        {value ? (
+          <Text style={[styles.rowValue, { color: mutedColor }]}>{value}</Text>
         ) : null}
+        <ChevronRight size={17} color={chevronColor} />
       </View>
-
-      <ChevronRight
-        size={18}
-        color={colors.textTertiary}
-      />
     </Pressable>
   );
 }
 
-/* STYLES */
-
 const styles = StyleSheet.create({
-  root: {
-    flex: 1,
-  },
-
+  root: { flex: 1 },
   content: {
-    paddingHorizontal: 18,
+    paddingHorizontal: 16,
     paddingTop: 12,
-    paddingBottom: 130,
+    paddingBottom: 132,
   },
-
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 14,
+    marginBottom: 18,
+    paddingHorizontal: 2,
   },
-
-  brandRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 9,
-    marginBottom: 17,
-  },
-
-  brandIcon: {
-    width: 30,
-    height: 30,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-
-  brandName: {
-    fontSize: 14,
-    fontWeight: '900',
-    letterSpacing: 2,
-  },
-
-  headerTitle: {
-    fontSize: 29,
-    fontWeight: '900',
-    letterSpacing: -0.8,
-  },
-
-  headerSubtitle: {
-    fontSize: 13,
-    marginTop: 5,
-  },
-
-  headerDecoration: {
-    width: 57,
-    height: 57,
-    borderRadius: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-
-  section: {
-    marginTop: 27,
-  },
-
-  sectionHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    marginBottom: 13,
-  },
-
-  sectionIcon: {
-    width: 39,
-    height: 39,
-    borderRadius: 13,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-
-  sectionHeading: {
-    flex: 1,
-  },
-
-  sectionTitle: {
-    fontSize: 17,
-    fontWeight: '800',
-  },
-
-  sectionSubtitle: {
-    fontSize: 11,
-    marginTop: 3,
-  },
-
-  sectionBody: {
-    gap: 10,
-  },
-
-  settingCard: {
-    borderWidth: 1,
-    borderRadius: 19,
-    padding: 15,
-  },
-
-  settingHeading: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-
-  settingLabel: {
-    fontSize: 14,
+  pageTitle: {
+    fontSize: 32,
     fontWeight: '700',
+    letterSpacing: -0.7,
   },
-
-  settingContent: {
-    marginTop: 14,
+  sectionLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    letterSpacing: 0.4,
+    textTransform: 'uppercase',
+    marginLeft: 12,
+    marginBottom: 7,
+    marginTop: 18,
   },
-
-  segmented: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 7,
+  group: {
+    borderRadius: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    overflow: 'hidden',
   },
-
-  segment: {
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: 12,
-    borderWidth: 1,
+  insetDivider: {
+    height: StyleSheet.hairlineWidth,
+    marginLeft: 16,
   },
-
-  swatches: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 13,
-    paddingVertical: 5,
-  },
-
-  swatch: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    borderWidth: 2,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-
-  swatchDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: '#FFFFFF',
-  },
-
-  helperText: {
-    fontSize: 11,
-    lineHeight: 17,
-    marginTop: 11,
-  },
-
-  timerInfo: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 7,
-    marginTop: 12,
-  },
-
-  innerDivider: {
+  controlRow: {
+    paddingHorizontal: 16,
     paddingVertical: 13,
   },
-
-  divider: {
-    height: 1,
-    width: '100%',
-  },
-
-  statsCard: {
-    borderWidth: 1,
-    borderRadius: 20,
-    padding: 15,
-  },
-
-  statsGrid: {
+  rowTitleWrap: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    rowGap: 19,
-  },
-
-  miniStat: {
-    width: '50%',
     alignItems: 'center',
+    gap: 11,
   },
-
-  miniStatIcon: {
-    width: 38,
-    height: 38,
-    borderRadius: 13,
+  controlArea: {
+    marginTop: 10,
+  },
+  singleRow: {
+    minHeight: 48,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  rowLabel: {
+    fontSize: 15,
+    fontWeight: '500',
+    letterSpacing: -0.15,
+  },
+  rowRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  rowValue: {
+    fontSize: 14,
+    fontVariant: ['tabular-nums'],
+    flexShrink: 1,
+  },
+  rowFooter: {
+    fontSize: 12,
+    lineHeight: 16,
+    marginTop: 8,
+  },
+  segTrack: {
+    flexDirection: 'row',
+    padding: 3,
+    borderRadius: 10,
+    gap: 3,
+  },
+  segItem: {
+    flex: 1,
+    minHeight: 34,
+    borderRadius: 7,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 8,
+    paddingHorizontal: 6,
   },
-
-  miniStatValue: {
-    fontSize: 21,
-    fontWeight: '900',
+  segText: {
+    fontSize: 13,
   },
-
-  miniStatLabel: {
-    fontSize: 11,
-    marginTop: 4,
-  },
-
-  lastScan: {
-    borderTopWidth: 1,
-    marginTop: 17,
-    paddingTop: 14,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    gap: 10,
-  },
-
-  lastScanLabel: {
-    fontSize: 12,
-  },
-
-  lastScanValue: {
-    fontSize: 11,
-    fontWeight: '600',
-    flexShrink: 1,
-    textAlign: 'right',
-  },
-
-  actionCard: {
-    borderWidth: 1,
-    borderRadius: 18,
-    padding: 14,
+  swatches: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
+    paddingVertical: 2,
   },
-
-  actionIcon: {
-    width: 42,
-    height: 42,
-    borderRadius: 14,
+  swatchOuter: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    borderWidth: 2,
+    borderColor: 'transparent',
+    padding: 2,
     alignItems: 'center',
     justifyContent: 'center',
   },
-
-  actionContent: {
+  swatchInner: {
+    width: '100%',
+    height: '100%',
+    borderRadius: 999,
+  },
+  metricsRow: {
+    flexDirection: 'row',
+    paddingVertical: 16,
+  },
+  metric: {
     flex: 1,
-  },
-
-  actionLabel: {
-    fontSize: 13,
-    fontWeight: '800',
-  },
-
-  actionSub: {
-    fontSize: 11,
-    lineHeight: 16,
-    marginTop: 4,
-  },
-
-  aboutCard: {
-    borderWidth: 1,
-    borderRadius: 22,
-    padding: 23,
     alignItems: 'center',
+    gap: 2,
   },
-
-  aboutIcon: {
-    width: 58,
-    height: 58,
-    borderRadius: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 13,
+  metricValue: {
+    fontSize: 20,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
   },
-
-  aboutName: {
-    fontSize: 21,
-    fontWeight: '900',
-    letterSpacing: 2,
-  },
-
-  aboutVersion: {
+  metricLabel: {
     fontSize: 12,
-    marginTop: 6,
   },
-
-  aboutDivider: {
-    width: 38,
-    height: 2,
-    borderRadius: 2,
-    marginTop: 17,
-    marginBottom: 12,
-  },
-
-  aboutDescription: {
-    fontSize: 11,
-  },
-
   footer: {
     alignItems: 'center',
-    marginTop: 36,
-    marginBottom: 12,
+    marginTop: 28,
+    gap: 3,
   },
-
-  footerLine: {
-    width: 45,
-    height: 3,
-    borderRadius: 3,
-    marginBottom: 15,
-  },
-
   footerBrand: {
-    fontSize: 11,
-    fontWeight: '900',
-    letterSpacing: 3,
+    fontSize: 12,
+    fontWeight: '700',
+    letterSpacing: 1.5,
   },
-
-  footerText: {
-    fontSize: 11,
-    marginTop: 6,
+  footerSub: {
+    fontSize: 12,
   },
 });
-

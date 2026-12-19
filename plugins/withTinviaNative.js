@@ -4,6 +4,9 @@ const path = require('path');
 
 const ASSETS = path.join(__dirname, 'tinvia-native');
 
+// Temporarily disabled: set to true and rebuild to restore home-screen widgets.
+const ENABLE_WIDGETS = false;
+
 function readTemplate(rel, pkg) {
   return fs.readFileSync(path.join(ASSETS, rel), 'utf8').split('__PACKAGE__').join(pkg);
 }
@@ -37,6 +40,9 @@ function withNativeSources(config) {
         'res/layout/widget_tinvia.xml',
         'res/drawable/widget_bg.xml',
         'res/drawable/widget_art_placeholder.xml',
+        'res/drawable/widget_progress.xml',
+        'res/drawable/widget_glass.xml',
+        'res/drawable/widget_play_bg.xml',
         'res/xml/tinvia_widget_info.xml',
         'res/xml/tinvia_widget_compact_info.xml',
         'res/xml/tinvia_widget_art_info.xml',
@@ -54,6 +60,7 @@ function withNativeSources(config) {
 
 function withWidgetReceiver(config) {
   return withAndroidManifest(config, (config) => {
+    if (!ENABLE_WIDGETS) return config;
     const app = config.modResults.manifest.application?.[0];
     if (!app) return config;
     app.provider = app.provider || [];

@@ -7,7 +7,7 @@ import android.content.Context
 import android.widget.RemoteViews
 import __PACKAGE__.R
 
-// Slim 3x1 widget: artwork + track + play/pause.
+// Slim widget (4x1): cover, track, play/pause and a thin progress line.
 class TinviaWidgetCompactProvider : AppWidgetProvider() {
 
   override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
@@ -27,6 +27,7 @@ class TinviaWidgetCompactProvider : AppWidgetProvider() {
       views.setTextViewText(R.id.widget_compact_title, state.title)
       views.setTextViewText(R.id.widget_compact_artist, state.artist)
       views.setTextViewText(R.id.widget_compact_toggle, if (state.playing) "⏸" else "▶")
+      views.setProgressBar(R.id.widget_compact_progress, 1000, WidgetData.progressPermille(state.positionMs, state.durationMs), false)
       if (state.art != null) {
         views.setImageViewBitmap(R.id.widget_compact_art, state.art)
       } else {

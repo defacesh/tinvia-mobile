@@ -1,4 +1,3 @@
-
 import React, { useMemo, useState } from 'react';
 import {
   View,
@@ -9,6 +8,7 @@ import {
   StatusBar,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useNavigation } from '@react-navigation/native';
 import {
   Play,
   Shuffle,
@@ -16,8 +16,6 @@ import {
   Heart,
   Music2,
   ListMusic,
-  Headphones,
-  Sparkles,
   ChevronRight,
 } from 'lucide-react-native';
 
@@ -30,381 +28,187 @@ import { TrackActionsSheet } from '../components/TrackActionsSheet';
 import { TrackRow } from '../components/TrackRow';
 import { LibraryStatus } from '../components/LibraryStatus';
 import { Artwork } from '../components/Artwork';
+import { Logo } from '../components/Logo';
 import { useT } from '../i18n/strings';
 import { usePlayerStore } from '../store/playerStore';
 
 export function HomeScreen() {
+  const navigation = useNavigation();
   const { colors } = useTheme();
   const t = useT();
 
   const lang = useSettingsStore((s) => s.language);
+  const isTurkish = lang === 'tr';
 
   const tracks = useLibraryStore((s) => s.tracks);
   const albums = useLibraryStore((s) => s.albums);
   const isScanning = useLibraryStore((s) => s.isScanning);
   const likedIds = useLibraryStore((s) => s.likedIds);
-  const recentlyPlayedIds = useLibraryStore(
-    (s) => s.recentlyPlayedIds
-  );
+  const recentlyPlayedIds = useLibraryStore((s) => s.recentlyPlayedIds);
 
-  const currentTrack = usePlayerStore((s) =>
-    s.currentIndex >= 0 ? s.queue[s.currentIndex] : null
-  );
+  const queue = usePlayerStore((s) => s.queue);
+  const currentIndex = usePlayerStore((s) => s.currentIndex);
+  const currentTrack =
+    currentIndex >= 0 && currentIndex < queue.length ? queue[currentIndex] : null;
 
   const [menuTrack, setMenuTrack] = useState(null);
 
-  const recentAdded = useMemo(() => {
-    return [...tracks]
-      .sort((a, b) => (b.dateAdded ?? 0) - (a.dateAdded ?? 0))
-      .slice(0, 6);
-  }, [tracks]);
+  const accent = colors.accent || '#FF3B30';
+  const accentContrast = colors.accentContrast || '#FFFFFF';
+  const surface = colors.surface1 || 'rgba(255,255,255,0.06)';
+  const bgSurface = colors.bgSurface || '#141416';
+  const border = colors.borderSubtle || colors.border || 'rgba(255,255,255,0.09)';
+  const muted = colors.textTertiary || colors.textSecondary;
+
+  const favoritesCount = useMemo(() => Object.keys(likedIds).length, [likedIds]);
+
+  const recentAdded = useMemo(
+    () =>
+      [...tracks]
+        .sort((a, b) => (b.dateAdded ?? 0) - (a.dateAdded ?? 0))
+        .slice(0, 6),
+    [tracks]
+  );
 
   const recentlyPlayed = useMemo(() => {
     const map = new Map(tracks.map((track) => [track.id, track]));
-
     return recentlyPlayedIds
       .map((id) => map.get(id))
       .filter(Boolean)
       .slice(0, 6);
   }, [tracks, recentlyPlayedIds]);
 
-  const favorites = useMemo(() => {
-    return tracks
-      .filter((track) => likedIds[track.id])
-      .slice(0, 6);
-  }, [tracks, likedIds]);
+  const favorites = useMemo(
+    () => tracks.filter((track) => likedIds[track.id]).slice(0, 6),
+    [tracks, likedIds]
+  );
 
-  const heroTrack =
-    currentTrack ??
-    recentlyPlayed[0] ??
-    recentAdded[0] ??
-    tracks[0] ??
-    null;
-
-  const onPlayTrack = (
-    trackId,
-    list = tracks,
-    label = t('songs')
-  ) => {
+  const onPlayTrack = (trackId, list = tracks, label = t('songs')) => {
     const index = list.findIndex((item) => item.id === trackId);
-
-    void playTracks(
-      list,
-      index >= 0 ? index : 0,
-      { kind: 'library', label }
-    );
+    void playTracks(list, index >= 0 ? index : 0, { kind: 'library', label });
   };
 
   const playAll = () => {
     if (!tracks.length) return;
-
-    void playTracks(
-      tracks,
-      0,
-      { kind: 'library', label: t('songs') }
-    );
+    void playTracks(tracks, 0, { kind: 'library', label: t('songs') });
   };
 
   const shuffleAll = () => {
     if (!tracks.length) return;
-
     usePlayerStore.getState().setShuffle(true);
-
-    void playTracks(
-      tracks,
-      Math.floor(Math.random() * tracks.length),
-      { kind: 'library', label: t('songs') }
-    );
+    void playTracks(tracks, 0, { kind: 'library', label: t('songs') });
   };
 
-  const isTurkish = lang === 'tr';
-
   return (
-    <SafeAreaView
-      style={[styles.root, { backgroundColor: colors.bg }]}
-      edges={['top']}
-    >
-      <StatusBar
-        barStyle="light-content"
-        backgroundColor={colors.bg}
-      />
+    <SafeAreaView style={[styles.root, { backgroundColor: colors.bg }]} edges={['top']}>
+      <StatusBar barStyle="light-content" backgroundColor={colors.bg} />
 
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.content}
       >
-        {/* HEADER */}
-
         <View style={styles.header}>
-          <View>
+          <View style={styles.headerLeft}>
             <View style={styles.brandRow}>
-              <View
-                style={[
-                  styles.brandIcon,
-                  { backgroundColor: colors.accent },
-                ]}
-              >
-                <Headphones
-                  size={17}
-                  color={colors.accentContrast}
-                />
-              </View>
-
-              <Text
-                style={[
-                  styles.brandName,
-                  { color: colors.text },
-                ]}
-              >
-                TINVIA
-              </Text>
-
-              <Sparkles
-                size={14}
-                color={colors.accent}
-              />
+              <Logo size={40} />
+              <Text style={[styles.brandName, { color: colors.text }]}>TINVIA</Text>
             </View>
-
-            <Text
-              style={[
-                styles.headerTitle,
-                { color: colors.text },
-              ]}
-            >
-              {isTurkish
-                ? 'Müziğin dünyasına'
-                : 'Welcome to your'}
-            </Text>
-
-            <Text
-              style={[
-                styles.headerSubtitle,
-                { color: colors.accent },
-              ]}
-            >
-              {isTurkish ? 'hoş geldin.' : 'music world.'}
+            <Text style={[styles.headerTagline, { color: colors.textSecondary }]}>
+              {isTurkish ? 'Yerel kitaplık, sade deneyim.' : 'Local library, clean playback.'}
             </Text>
           </View>
 
           <Pressable
-            onPress={() => {
-              void scanDeviceLibrary();
-            }}
-            style={[
+            accessibilityRole="button"
+            accessibilityLabel={t('refresh')}
+            onPress={() => void scanDeviceLibrary()}
+            style={({ pressed }) => [
               styles.refreshButton,
               {
-                backgroundColor: colors.surface1,
-                borderColor: colors.borderSubtle,
+                backgroundColor: surface,
+                borderColor: border,
+                opacity: pressed ? 0.72 : 1,
               },
             ]}
           >
-            <RefreshCw
-              size={19}
-              color={isScanning ? colors.accent : colors.text}
-            />
+            <RefreshCw size={18} color={isScanning ? accent : colors.text} />
           </Pressable>
         </View>
 
-        {/* LIBRARY STATUS */}
+        <LibraryStatus />
 
-        <View style={styles.libraryStatus}>
-          <LibraryStatus />
-        </View>
-
-        {/* HERO */}
-
-        <View
-          style={[
-            styles.heroCard,
-            {
-              backgroundColor: colors.bgSurface,
-              borderColor: colors.border,
-            },
-          ]}
-        >
-          <View
-            style={[
-              styles.heroGlow,
-              { backgroundColor: colors.accent },
+        <View style={styles.quickActions}>
+          <Pressable
+            accessibilityRole="button"
+            disabled={!tracks.length}
+            onPress={playAll}
+            style={({ pressed }) => [
+              styles.mainPlayButton,
+              {
+                backgroundColor: colors.text,
+                opacity: !tracks.length ? 0.4 : pressed ? 0.86 : 1,
+              },
             ]}
-          />
-
-          <View style={styles.heroTop}>
-            <View style={styles.heroBadge}>
-              <View
-                style={[
-                  styles.liveDot,
-                  { backgroundColor: colors.accent },
-                ]}
-              />
-
-              <Text
-                style={[
-                  styles.heroBadgeText,
-                  { color: colors.textSecondary },
-                ]}
-              >
-                {currentTrack
-                  ? isTurkish
-                    ? 'ŞİMDİ ÇALIYOR'
-                    : 'NOW PLAYING'
-                  : isTurkish
-                    ? 'SANA ÖZEL'
-                    : 'MADE FOR YOU'}
-              </Text>
-            </View>
-
-            <Sparkles
-              size={19}
-              color={colors.accent}
-            />
-          </View>
-
-          <View style={styles.heroArtworkWrap}>
-            <View
-              style={[
-                styles.artworkShadow,
-                { backgroundColor: colors.accent },
-              ]}
-            />
-
-            <Artwork
-              uri={heroTrack?.artworkUri}
-              size={190}
-              radius={24}
-            />
-          </View>
-
-          <View style={styles.heroInfo}>
-            <Text
-              style={[
-                styles.heroTitle,
-                { color: colors.text },
-              ]}
-              numberOfLines={2}
-            >
-              {heroTrack?.title ??
-                (isTurkish
-                  ? 'Müziklerini keşfet'
-                  : 'Discover your music')}
+          >
+            <Play size={18} color={colors.bg} fill={colors.bg} />
+            <Text style={[styles.mainPlayText, { color: colors.bg }]}>
+              {t('playAll')}
             </Text>
+          </Pressable>
 
-            <Text
-              style={[
-                styles.heroArtist,
-                { color: colors.textSecondary },
-              ]}
-              numberOfLines={1}
-            >
-              {heroTrack?.artist ??
-                (isTurkish
-                  ? 'Müzik kitaplığın seni bekliyor'
-                  : 'Your music library is waiting')}
-            </Text>
-          </View>
-
-          <View style={styles.heroActions}>
-            <Pressable
-              onPress={() => {
-                if (currentTrack) {
-                  const index = tracks.findIndex(
-                    (item) => item.id === currentTrack.id
-                  );
-
-                  void playTracks(
-                    tracks.length ? tracks : [currentTrack],
-                    index >= 0 ? index : 0,
-                    { kind: 'library', label: t('songs') }
-                  );
-
-                  return;
-                }
-
-                playAll();
-              }}
-              style={[
-                styles.mainPlayButton,
-                { backgroundColor: colors.accent },
-              ]}
-            >
-              <Play
-                size={19}
-                color={colors.accentContrast}
-                fill={colors.accentContrast}
-              />
-
-              <Text
-                style={[
-                  styles.mainPlayText,
-                  { color: colors.accentContrast },
-                ]}
-              >
-                {currentTrack
-                  ? isTurkish
-                    ? 'Devam et'
-                    : 'Continue'
-                  : t('playAll')}
-              </Text>
-            </Pressable>
-
-            <Pressable
-              onPress={shuffleAll}
-              style={[
-                styles.shuffleButton,
-                {
-                  backgroundColor: colors.surface1,
-                  borderColor: colors.borderSubtle,
-                },
-              ]}
-            >
-              <Shuffle
-                size={19}
-                color={colors.text}
-              />
-            </Pressable>
-          </View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Shuffle all"
+            disabled={!tracks.length}
+            onPress={shuffleAll}
+            style={({ pressed }) => [
+              styles.shuffleButton,
+              {
+                backgroundColor: bgSurface,
+                borderColor: border,
+                opacity: !tracks.length ? 0.4 : pressed ? 0.75 : 1,
+              },
+            ]}
+          >
+            <Shuffle size={18} color={colors.text} />
+          </Pressable>
         </View>
-
-        {/* STATS */}
 
         <View style={styles.statsRow}>
           <StatCard
-            icon={<Music2 size={19} color={colors.accent} />}
+            icon={<Music2 size={17} color={colors.text} />}
             value={tracks.length}
             label={t('songs')}
             colors={colors}
+            surface={surface}
+            bgSurface={bgSurface}
+            border={border}
           />
-
           <StatCard
-            icon={<ListMusic size={19} color={colors.accent} />}
+            icon={<ListMusic size={17} color={colors.text} />}
             value={albums.length}
             label={t('albums')}
             colors={colors}
+            surface={surface}
+            bgSurface={bgSurface}
+            border={border}
           />
-
           <StatCard
-            icon={<Heart size={19} color={colors.accent} />}
-            value={Object.keys(likedIds).length}
+            icon={<Heart size={17} color="#FF3B30" fill="#FF3B30" />}
+            value={favoritesCount}
             label={t('favorites')}
             colors={colors}
+            surface={surface}
+            bgSurface={bgSurface}
+            border={border}
           />
         </View>
 
-        {/* RECENTLY PLAYED */}
-
         {recentlyPlayed.length > 0 && (
           <Section
-            title={
-              isTurkish
-                ? 'Son dinlediklerin'
-                : 'Recently played'
-            }
-            subtitle={
-              isTurkish
-                ? 'Kaldığın yerden devam et'
-                : 'Pick up where you left off'
-            }
+            title={isTurkish ? 'Son Dinlenenler' : 'Recently Played'}
             colors={colors}
+            muted={muted}
           >
             <ScrollView
               horizontal
@@ -414,55 +218,42 @@ export function HomeScreen() {
               {recentlyPlayed.map((track) => (
                 <Pressable
                   key={track.id}
-                  onPress={() => onPlayTrack(track.id)}
+                  onPress={() =>
+                    onPlayTrack(
+                      track.id,
+                      recentlyPlayed,
+                      isTurkish ? 'Son Dinlenenler' : 'Recently Played'
+                    )
+                  }
                   onLongPress={() => setMenuTrack(track)}
-                  style={[
+                  style={({ pressed }) => [
                     styles.recentCard,
-                    {
-                      backgroundColor: colors.bgSurface,
-                      borderColor: colors.border,
-                    },
+                    { opacity: pressed ? 0.85 : 1 },
                   ]}
                 >
                   <View style={styles.recentArtwork}>
-                    <Artwork
-                      uri={track.artworkUri}
-                      size={138}
-                      radius={17}
-                    />
-
+                    <Artwork uri={track.artworkUri} size={172} radius={18} />
                     <View
                       style={[
                         styles.recentPlay,
-                        { backgroundColor: colors.accent },
+                        { backgroundColor: 'rgba(20,20,22,0.82)', borderColor: border },
                       ]}
                     >
-                      <Play
-                        size={15}
-                        color={colors.accentContrast}
-                        fill={colors.accentContrast}
-                      />
+                      <Play size={14} color="#FFFFFF" fill="#FFFFFF" />
                     </View>
                   </View>
 
                   <Text
                     numberOfLines={1}
-                    style={[
-                      styles.recentTitle,
-                      { color: colors.text },
-                    ]}
+                    style={[styles.recentTitle, { color: colors.text }]}
                   >
                     {track.title}
                   </Text>
-
                   <Text
                     numberOfLines={1}
-                    style={[
-                      styles.recentArtist,
-                      { color: colors.textSecondary },
-                    ]}
+                    style={[styles.recentArtist, { color: colors.textSecondary }]}
                   >
-                    {track.artist}
+                    {track.artist || t('unknownArtist')}
                   </Text>
                 </Pressable>
               ))}
@@ -470,218 +261,132 @@ export function HomeScreen() {
           </Section>
         )}
 
-        {/* RECENTLY ADDED */}
-
         <Section
           title={t('recentlyAdded')}
-          subtitle={
-            isTurkish
-              ? 'Kitaplığına eklenenler'
-              : 'Fresh additions to your library'
-          }
-          meta={`${tracks.length} ${t('tracks')}`}
+          meta={`${tracks.length}`}
           colors={colors}
+          muted={muted}
+          onPressHeader={() => navigation.navigate('Tabs', { screen: 'Library' })}
         >
           <View
             style={[
               styles.listCard,
-              {
-                backgroundColor: colors.bgSurface,
-                borderColor: colors.border,
-              },
+              { backgroundColor: bgSurface, borderColor: border },
             ]}
           >
             {recentAdded.length === 0 ? (
               <View style={styles.emptyState}>
-                <View
-                  style={[
-                    styles.emptyIcon,
-                    { backgroundColor: colors.surface1 },
-                  ]}
-                >
-                  <Music2
-                    size={28}
-                    color={colors.accent}
-                  />
+                <View style={[styles.emptyIcon, { backgroundColor: surface }]}>
+                  <Music2 size={26} color={colors.text} />
                 </View>
 
-                <Text
-                  style={[
-                    styles.emptyTitle,
-                    { color: colors.text },
-                  ]}
-                >
-                  {isTurkish
-                    ? 'Henüz müzik yok'
-                    : 'No music yet'}
+                <Text style={[styles.emptyTitle, { color: colors.text }]}>
+                  {isTurkish ? 'Henüz müzik yok' : 'No music yet'}
                 </Text>
-
-                <Text
-                  style={[
-                    styles.emptyText,
-                    { color: colors.textSecondary },
-                  ]}
-                >
+                <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
                   {isTurkish
-                    ? 'Müziklerini bulmak için kitaplığını yenile.'
-                    : 'Refresh your library to find your music.'}
+                    ? 'Cihazdaki parçaları bulmak için kitaplığı tara.'
+                    : 'Scan your device to find local tracks.'}
                 </Text>
 
                 <Pressable
-                  onPress={() => {
-                    void scanDeviceLibrary();
-                  }}
-                  style={[
+                  onPress={() => void scanDeviceLibrary()}
+                  style={({ pressed }) => [
                     styles.emptyButton,
-                    { backgroundColor: colors.accent },
+                    { backgroundColor: accent, opacity: pressed ? 0.85 : 1 },
                   ]}
                 >
-                  <RefreshCw
-                    size={15}
-                    color={colors.accentContrast}
-                  />
-
-                  <Text
-                    style={[
-                      styles.emptyButtonText,
-                      { color: colors.accentContrast },
-                    ]}
-                  >
+                  <RefreshCw size={14} color={accentContrast} />
+                  <Text style={[styles.emptyButtonText, { color: accentContrast }]}>
                     {t('refresh')}
                   </Text>
                 </Pressable>
               </View>
             ) : (
-              recentAdded.map((track) => (
-                <TrackRow
+              recentAdded.map((track, index) => (
+                <View
                   key={track.id}
-                  track={track}
-                  active={currentTrack?.id === track.id}
-                  onPress={() => onPlayTrack(track.id)}
-                  onLongPress={() => setMenuTrack(track)}
-                />
+                  style={
+                    index < recentAdded.length - 1
+                      ? [styles.rowDivider, { borderBottomColor: border }]
+                      : null
+                  }
+                >
+                  <TrackRow
+                    track={track}
+                    active={currentTrack?.id === track.id}
+                    onPress={() => onPlayTrack(track.id)}
+                    onLongPress={() => setMenuTrack(track)}
+                    onMenuPress={() => setMenuTrack(track)}
+                    showMenu
+                  />
+                </View>
               ))
             )}
           </View>
         </Section>
 
-        {/* FAVORITES */}
-
         {favorites.length > 0 && (
           <Section
             title={t('favorites')}
-            subtitle={
-              isTurkish
-                ? 'En sevdiklerin bir arada'
-                : 'Your all-time favorites'
-            }
-            meta={`${favorites.length}`}
+            meta={`${favoritesCount}`}
             colors={colors}
+            muted={muted}
+            onPressHeader={() => navigation.navigate('Tabs', { screen: 'Library' })}
           >
             <View
               style={[
                 styles.listCard,
-                {
-                  backgroundColor: colors.bgSurface,
-                  borderColor: colors.border,
-                },
+                { backgroundColor: bgSurface, borderColor: border },
               ]}
             >
-              {favorites.map((track) => (
-                <TrackRow
+              {favorites.map((track, index) => (
+                <View
                   key={track.id}
-                  track={track}
-                  active={currentTrack?.id === track.id}
-                  onPress={() =>
-                    onPlayTrack(
-                      track.id,
-                      favorites,
-                      t('favorites')
-                    )
+                  style={
+                    index < favorites.length - 1
+                      ? [styles.rowDivider, { borderBottomColor: border }]
+                      : null
                   }
-                  onLongPress={() => setMenuTrack(track)}
-                />
+                >
+                  <TrackRow
+                    track={track}
+                    active={currentTrack?.id === track.id}
+                    onPress={() => onPlayTrack(track.id, favorites, t('favorites'))}
+                    onLongPress={() => setMenuTrack(track)}
+                    onMenuPress={() => setMenuTrack(track)}
+                    showMenu
+                  />
+                </View>
               ))}
             </View>
           </Section>
         )}
 
-        {/* FOOTER */}
-
         <View style={styles.footer}>
-          <View
-            style={[
-              styles.footerLine,
-              { backgroundColor: colors.border },
-            ]}
-          />
-
-          <Text
-            style={[
-              styles.footerBrand,
-              { color: colors.textTertiary },
-            ]}
-          >
-            TINVIA
-          </Text>
-
-          <Text
-            style={[
-              styles.footerText,
-              { color: colors.textTertiary },
-            ]}
-          >
-            {isTurkish
-              ? 'Müziğin, senin dünyan.'
-              : 'Your music. Your world.'}
-          </Text>
+          <Text style={[styles.footerBrand, { color: muted }]}>TINVIA</Text>
         </View>
       </ScrollView>
 
-      <TrackActionsSheet
-        track={menuTrack}
-        onClose={() => setMenuTrack(null)}
-      />
+      <TrackActionsSheet track={menuTrack} onClose={() => setMenuTrack(null)} />
     </SafeAreaView>
   );
 }
 
-/* STAT CARD */
-
-function StatCard({ icon, value, label, colors }) {
+function StatCard({ icon, value, label, colors, surface, bgSurface, border }) {
   return (
     <View
       style={[
         styles.statCard,
-        {
-          backgroundColor: colors.bgSurface,
-          borderColor: colors.border,
-        },
+        { backgroundColor: bgSurface, borderColor: border },
       ]}
     >
-      <View
-        style={[
-          styles.statIcon,
-          { backgroundColor: colors.surface1 },
-        ]}
-      >
-        {icon}
+      <View style={styles.statTop}>
+        <View style={[styles.statIcon, { backgroundColor: surface }]}>{icon}</View>
+        <Text style={[styles.statValue, { color: colors.text }]}>{value}</Text>
       </View>
-
       <Text
-        style={[
-          styles.statValue,
-          { color: colors.text },
-        ]}
-      >
-        {value}
-      </Text>
-
-      <Text
-        style={[
-          styles.statLabel,
-          { color: colors.textSecondary },
-        ]}
+        style={[styles.statLabel, { color: colors.textSecondary }]}
         numberOfLines={1}
       >
         {label}
@@ -690,419 +395,162 @@ function StatCard({ icon, value, label, colors }) {
   );
 }
 
-/* SECTION */
+function Section({ title, meta, colors, muted, onPressHeader, children }) {
+  const headerContent = (
+    <>
+      <Text style={[styles.sectionTitle, { color: colors.text }]}>{title}</Text>
+      <View style={styles.sectionRight}>
+        {meta ? (
+          <Text style={[styles.sectionMeta, { color: muted }]}>{meta}</Text>
+        ) : null}
+        {onPressHeader ? <ChevronRight size={17} color={muted} /> : null}
+      </View>
+    </>
+  );
 
-function Section({
-  title,
-  subtitle,
-  meta,
-  colors,
-  children,
-}) {
   return (
     <View style={styles.section}>
-      <View style={styles.sectionHeader}>
-        <View style={styles.sectionHeading}>
-          <Text
-            style={[
-              styles.sectionTitle,
-              { color: colors.text },
-            ]}
-          >
-            {title}
-          </Text>
-
-          {subtitle ? (
-            <Text
-              style={[
-                styles.sectionSubtitle,
-                { color: colors.textSecondary },
-              ]}
-            >
-              {subtitle}
-            </Text>
-          ) : null}
-        </View>
-
-        <View style={styles.sectionRight}>
-          {meta ? (
-            <Text
-              style={[
-                styles.sectionMeta,
-                { color: colors.textTertiary },
-              ]}
-            >
-              {meta}
-            </Text>
-          ) : null}
-
-          <ChevronRight
-            size={17}
-            color={colors.textTertiary}
-          />
-        </View>
-      </View>
-
+      {onPressHeader ? (
+        <Pressable
+          onPress={onPressHeader}
+          style={({ pressed }) => [
+            styles.sectionHeader,
+            { opacity: pressed ? 0.72 : 1 },
+          ]}
+        >
+          {headerContent}
+        </Pressable>
+      ) : (
+        <View style={styles.sectionHeader}>{headerContent}</View>
+      )}
       {children}
     </View>
   );
 }
 
-/* STYLES */
-
 const styles = StyleSheet.create({
-  root: {
-    flex: 1,
-  },
-
-  content: {
-    paddingHorizontal: 18,
-    paddingTop: 12,
-    paddingBottom: 130,
-  },
-
+  root: { flex: 1 },
+  content: { paddingHorizontal: 22, paddingTop: 14, paddingBottom: 144 },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 18,
+    marginBottom: 22,
+    gap: 14,
   },
-
-  brandRow: {
+  headerLeft: { flex: 1, minWidth: 0 },
+  brandRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  brandName: { fontSize: 24, fontWeight: '800', letterSpacing: 2 },
+  headerTagline: {
+    fontSize: 22,
+    lineHeight: 28,
+    fontWeight: '600',
+    letterSpacing: -0.5,
+    marginTop: 8,
+  },
+  refreshButton: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  quickActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    marginBottom: 17,
+    gap: 12,
   },
-
-  brandIcon: {
-    width: 29,
-    height: 29,
+  mainPlayButton: {
+    flex: 1,
+    height: 52,
+    borderRadius: 15,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 9,
+  },
+  mainPlayText: { fontSize: 16, fontWeight: '600', letterSpacing: -0.2 },
+  shuffleButton: {
+    width: 52,
+    height: 52,
+    borderRadius: 15,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  statsRow: { flexDirection: 'row', gap: 12, marginTop: 14 },
+  statCard: {
+    flex: 1,
+    borderRadius: 18,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 14,
+    paddingVertical: 14,
+    minWidth: 0,
+  },
+  statTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  statIcon: {
+    width: 32,
+    height: 32,
     borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
   },
-
-  brandName: {
-    fontSize: 14,
-    fontWeight: '900',
-    letterSpacing: 2,
-  },
-
-  headerTitle: {
-    fontSize: 27,
-    fontWeight: '800',
-    letterSpacing: -0.8,
-  },
-
-  headerSubtitle: {
-    fontSize: 27,
-    fontWeight: '800',
-    letterSpacing: -0.8,
-    marginTop: 1,
-  },
-
-  refreshButton: {
-    width: 45,
-    height: 45,
-    borderRadius: 16,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-
-  libraryStatus: {
-    marginBottom: 15,
-  },
-
-  heroCard: {
-    borderRadius: 27,
-    borderWidth: 1,
-    padding: 19,
-    overflow: 'hidden',
-    alignItems: 'center',
-  },
-
-  heroGlow: {
-    position: 'absolute',
-    width: 240,
-    height: 240,
-    borderRadius: 120,
-    top: -125,
-    opacity: 0.13,
-    alignSelf: 'center',
-  },
-
-  heroTop: {
-    width: '100%',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-
-  heroBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-
-  liveDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 4,
-  },
-
-  heroBadgeText: {
-    fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 1.4,
-  },
-
-  heroArtworkWrap: {
-    marginTop: 23,
-    marginBottom: 21,
-    position: 'relative',
-  },
-
-  artworkShadow: {
-    position: 'absolute',
-    width: 170,
-    height: 170,
-    borderRadius: 30,
-    opacity: 0.25,
-    top: 10,
-    left: 10,
-  },
-
-  heroInfo: {
-    width: '100%',
-    alignItems: 'center',
-  },
-
-  heroTitle: {
-    fontSize: 23,
-    fontWeight: '800',
-    letterSpacing: -0.5,
-    textAlign: 'center',
-  },
-
-  heroArtist: {
-    fontSize: 14,
-    marginTop: 7,
-    textAlign: 'center',
-  },
-
-  heroActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 11,
-    marginTop: 22,
-    width: '100%',
-  },
-
-  mainPlayButton: {
-    flex: 1,
-    height: 51,
-    borderRadius: 16,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 10,
-  },
-
-  mainPlayText: {
-    fontSize: 15,
-    fontWeight: '800',
-  },
-
-  shuffleButton: {
-    width: 51,
-    height: 51,
-    borderRadius: 16,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-
-  statsRow: {
-    flexDirection: 'row',
-    gap: 10,
-    marginTop: 14,
-  },
-
-  statCard: {
-    flex: 1,
-    borderRadius: 19,
-    borderWidth: 1,
-    padding: 13,
-    minWidth: 0,
-  },
-
-  statIcon: {
-    width: 34,
-    height: 34,
-    borderRadius: 11,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 11,
-  },
-
-  statValue: {
-    fontSize: 22,
-    fontWeight: '800',
-  },
-
-  statLabel: {
-    fontSize: 11,
-    fontWeight: '600',
-    marginTop: 4,
-  },
-
-  section: {
-    marginTop: 29,
-  },
-
+  statValue: { fontSize: 21, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  statLabel: { fontSize: 12, fontWeight: '500', marginTop: 10 },
+  section: { marginTop: 32 },
   sectionHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 14,
   },
-
-  sectionHeading: {
-    flex: 1,
-  },
-
-  sectionTitle: {
-    fontSize: 19,
-    fontWeight: '800',
-    letterSpacing: -0.4,
-  },
-
-  sectionSubtitle: {
-    fontSize: 12,
-    marginTop: 4,
-  },
-
-  sectionRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-  },
-
-  sectionMeta: {
-    fontSize: 11,
-    fontWeight: '600',
-  },
-
-  horizontalList: {
-    gap: 13,
-    paddingRight: 8,
-  },
-
-  recentCard: {
-    width: 158,
-    borderRadius: 20,
-    borderWidth: 1,
-    padding: 10,
-  },
-
-  recentArtwork: {
-    position: 'relative',
-  },
-
+  sectionTitle: { fontSize: 21, fontWeight: '700', letterSpacing: -0.4 },
+  sectionRight: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  sectionMeta: { fontSize: 12, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  horizontalList: { gap: 16, paddingRight: 4 },
+  recentCard: { width: 172 },
+  recentArtwork: { position: 'relative' },
   recentPlay: {
     position: 'absolute',
-    right: 9,
-    bottom: 9,
+    right: 10,
+    bottom: 10,
     width: 32,
     height: 32,
-    borderRadius: 12,
+    borderRadius: 16,
+    borderWidth: StyleSheet.hairlineWidth,
     alignItems: 'center',
     justifyContent: 'center',
   },
-
-  recentTitle: {
-    fontSize: 13,
-    fontWeight: '700',
-    marginTop: 11,
-  },
-
-  recentArtist: {
-    fontSize: 11,
-    marginTop: 4,
-  },
-
+  recentTitle: { fontSize: 14, fontWeight: '600', marginTop: 10, letterSpacing: -0.2 },
+  recentArtist: { fontSize: 12, marginTop: 3 },
   listCard: {
-    borderRadius: 20,
-    borderWidth: 1,
+    borderRadius: 18,
+    borderWidth: StyleSheet.hairlineWidth,
     overflow: 'hidden',
   },
-
-  emptyState: {
-    alignItems: 'center',
-    paddingHorizontal: 24,
-    paddingVertical: 32,
-  },
-
+  rowDivider: { borderBottomWidth: StyleSheet.hairlineWidth },
+  emptyState: { alignItems: 'center', paddingHorizontal: 24, paddingVertical: 36 },
   emptyIcon: {
-    width: 62,
-    height: 62,
-    borderRadius: 21,
+    width: 58,
+    height: 58,
+    borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 15,
+    marginBottom: 14,
   },
-
-  emptyTitle: {
-    fontSize: 17,
-    fontWeight: '800',
-  },
-
-  emptyText: {
-    fontSize: 12,
-    textAlign: 'center',
-    lineHeight: 19,
-    marginTop: 7,
-  },
-
+  emptyTitle: { fontSize: 16, fontWeight: '700' },
+  emptyText: { fontSize: 12, textAlign: 'center', lineHeight: 18, marginTop: 6 },
   emptyButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 17,
+    gap: 7,
+    paddingHorizontal: 18,
     paddingVertical: 11,
-    borderRadius: 13,
-    marginTop: 18,
+    borderRadius: 999,
+    marginTop: 16,
   },
-
-  emptyButtonText: {
-    fontSize: 12,
-    fontWeight: '800',
-  },
-
-  footer: {
-    alignItems: 'center',
-    marginTop: 38,
-    marginBottom: 12,
-  },
-
-  footerLine: {
-    width: 45,
-    height: 3,
-    borderRadius: 3,
-    marginBottom: 16,
-  },
-
-  footerBrand: {
-    fontSize: 11,
-    fontWeight: '900',
-    letterSpacing: 3,
-  },
-
-  footerText: {
-    fontSize: 11,
-    marginTop: 6,
-  },
+  emptyButtonText: { fontSize: 12, fontWeight: '700' },
+  footer: { alignItems: 'center', marginTop: 38, marginBottom: 10 },
+  footerBrand: { fontSize: 11, fontWeight: '700', letterSpacing: 2.8 },
 });
-

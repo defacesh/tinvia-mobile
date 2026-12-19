@@ -109,9 +109,19 @@ class TinviaMetadataModule(private val reactContext: ReactApplicationContext) : 
   }
 
   @ReactMethod
-  fun updateWidget(title: String?, artist: String?, isPlaying: Boolean, artworkUri: String?, promise: Promise) {
+  fun updateWidget(title: String?, artist: String?, isPlaying: Boolean, artworkUri: String?, positionMs: Double, durationMs: Double, promise: Promise) {
     try {
-      WidgetData.update(reactContext, title, artist, isPlaying, artworkUri)
+      WidgetData.update(reactContext, title, artist, isPlaying, artworkUri, positionMs.toLong(), durationMs.toLong())
+      promise.resolve(null)
+    } catch (e: Exception) {
+      promise.reject("WIDGET_ERROR", e.message, e)
+    }
+  }
+
+  @ReactMethod
+  fun updateWidgetProgress(positionMs: Double, durationMs: Double, promise: Promise) {
+    try {
+      WidgetData.updateProgress(reactContext, positionMs.toLong(), durationMs.toLong())
       promise.resolve(null)
     } catch (e: Exception) {
       promise.reject("WIDGET_ERROR", e.message, e)
@@ -239,10 +249,10 @@ class TinviaMetadataModule(private val reactContext: ReactApplicationContext) : 
       val bitmap = reactContext.contentResolver.loadThumbnail(uri, Size(512, 512), null)
       val outDir = File(reactContext.cacheDir, "tinvia-art")
       if (!outDir.exists()) outDir.mkdirs()
-      val name = "thumb_" + hash(uri.toString()) + ".jpg"
+      val name = "thumb_" + hash(uri.toString()) + ".webp"
       val outFile = File(outDir, name)
       if (!outFile.exists() || outFile.length() == 0L) {
-        FileOutputStream(outFile).use { bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 88, it) }
+        FileOutputStream(outFile).use { bitmap.compress(android.graphics.Bitmap.CompressFormat.WEBP_LOSSY, 88, it) }
       }
       try { bitmap.recycle() } catch (_: Exception) {}
       outFile.absolutePath
@@ -256,7 +266,7 @@ class TinviaMetadataModule(private val reactContext: ReactApplicationContext) : 
       val bytes = mmr.embeddedPicture ?: return null
       val outDir = File(reactContext.cacheDir, "tinvia-art")
       if (!outDir.exists()) outDir.mkdirs()
-      val name = "art_" + hash(key) + ".jpg"
+      val name = "art_" + hash(key) + ".webp"
       val outFile = File(outDir, name)
       if (!outFile.exists() || outFile.length() == 0L) {
         FileOutputStream(outFile).use { it.write(bytes) }

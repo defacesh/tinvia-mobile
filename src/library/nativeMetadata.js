@@ -55,10 +55,16 @@ export async function resolveUriMetadata(uri) {
     };
 }
 
-export function updateHomeWidget(title, artist, isPlaying, artworkUri) {
+export function updateHomeWidget(title, artist, isPlaying, artworkUri, positionMs = 0, durationMs = 0) {
     if (!Native?.updateWidget)
         return;
-    Native.updateWidget(title ?? null, artist ?? null, !!isPlaying, artworkUri ?? null).catch(() => { });
+    Native.updateWidget(title ?? null, artist ?? null, !!isPlaying, artworkUri ?? null, Math.round(positionMs || 0), Math.round(durationMs || 0)).catch(() => { });
+}
+
+export function updateHomeWidgetProgress(positionMs, durationMs) {
+    if (!Native?.updateWidgetProgress)
+        return;
+    Native.updateWidgetProgress(Math.round(positionMs || 0), Math.round(durationMs || 0)).catch(() => { });
 }
 
 export async function resolveShareableArtworkUri(path) {

@@ -3,90 +3,119 @@
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="horizontal"
-    android:gravity="center_vertical"
-    android:paddingStart="12dp"
-    android:paddingEnd="12dp"
-    android:paddingTop="10dp"
-    android:paddingBottom="10dp"
-    android:background="@drawable/widget_bg">
-
-    <ImageView
-        android:id="@+id/widget_art"
-        android:layout_width="48dp"
-        android:layout_height="48dp"
-        android:scaleType="centerCrop"
-        android:contentDescription="@string/app_name" />
+    android:orientation="vertical"
+    android:padding="12dp"
+    android:background="@drawable/widget_glass">
 
     <LinearLayout
-        android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        android:layout_weight="1"
-        android:layout_marginStart="12dp"
-        android:layout_marginEnd="8dp"
-        android:orientation="vertical">
-
-        <TextView
-            android:id="@+id/widget_title"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:maxLines="1"
-            android:ellipsize="end"
-            android:textColor="#FFFFFF"
-            android:textSize="14sp"
-            android:fontFamily="sans-serif-medium"
-            android:letterSpacing="-0.01"
-            android:text="TINVIA" />
-
-        <TextView
-            android:id="@+id/widget_artist"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
-            android:maxLines="1"
-            android:ellipsize="end"
-            android:textColor="#98989F"
-            android:textSize="12sp"
-            android:fontFamily="sans-serif"
-            android:text="" />
-    </LinearLayout>
-
-    <LinearLayout
-        android:layout_width="wrap_content"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
         android:gravity="center_vertical">
 
         <ImageView
+            android:id="@+id/widget_art"
+            android:layout_width="52dp"
+            android:layout_height="52dp"
+            android:scaleType="centerCrop"
+            android:contentDescription="@string/app_name" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginStart="10dp"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/widget_title"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:maxLines="1"
+                android:ellipsize="end"
+                android:textColor="#F4F6FA"
+                android:textSize="15sp"
+                android:textStyle="bold"
+                android:text="TINVIA" />
+
+            <TextView
+                android:id="@+id/widget_artist"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:maxLines="1"
+                android:ellipsize="end"
+                android:textColor="#A6ADBB"
+                android:textSize="12sp"
+                android:layout_marginTop="2dp"
+                android:text="" />
+
+            <TextView
+                android:id="@+id/widget_time"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:maxLines="1"
+                android:textColor="#7C8494"
+                android:textSize="11sp"
+                android:layout_marginTop="3dp"
+                android:text="00:00 / 00:00" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <ProgressBar
+        android:id="@+id/widget_progress"
+        style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent"
+        android:layout_height="2dp"
+        android:layout_marginTop="10dp"
+        android:max="1000"
+        android:progress="0"
+        android:progressDrawable="@drawable/widget_progress" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center"
+        android:layout_marginTop="8dp">
+
+        <TextView
             android:id="@+id/widget_prev"
-            android:layout_width="34dp"
-            android:layout_height="34dp"
-            android:padding="5dp"
-            android:scaleType="fitCenter"
-            android:src="@android:drawable/ic_media_previous"
-            android:tint="#E5E5EA"
-            android:contentDescription="Önceki" />
+            android:layout_width="56dp"
+            android:layout_height="36dp"
+            android:gravity="center"
+            android:textColor="#F4F6FA"
+            android:textSize="14sp"
+            android:text="⏮" />
 
-        <ImageView
-            android:id="@+id/widget_toggle"
-            android:layout_width="38dp"
-            android:layout_height="38dp"
-            android:layout_marginStart="2dp"
-            android:layout_marginEnd="2dp"
-            android:padding="6dp"
-            android:scaleType="fitCenter"
-            android:src="@android:drawable/ic_media_play"
-            android:tint="#FFFFFF"
-            android:contentDescription="Oynat veya Duraklat" />
+        <FrameLayout
+            android:layout_width="56dp"
+            android:layout_height="36dp">
 
-        <ImageView
+            <ImageView
+                android:id="@+id/widget_toggle_bg"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:layout_gravity="center"
+                android:contentDescription="@string/app_name" />
+
+            <TextView
+                android:id="@+id/widget_toggle"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:layout_gravity="center"
+                android:gravity="center"
+                android:textColor="#14161A"
+                android:textSize="13sp"
+                android:text="▶" />
+        </FrameLayout>
+
+        <TextView
             android:id="@+id/widget_next"
-            android:layout_width="34dp"
-            android:layout_height="34dp"
-            android:padding="5dp"
-            android:scaleType="fitCenter"
-            android:src="@android:drawable/ic_media_next"
-            android:tint="#E5E5EA"
-            android:contentDescription="Sonraki" />
+            android:layout_width="56dp"
+            android:layout_height="36dp"
+            android:gravity="center"
+            android:textColor="#F4F6FA"
+            android:textSize="14sp"
+            android:text="⏭" />
     </LinearLayout>
 </LinearLayout>

@@ -19,9 +19,12 @@ function toTPTrack(t) {
 
 function mapRepeat(mode) {
   switch (mode) {
-    case 'one': return TPRepeatMode.Track;
-    case 'all': return TPRepeatMode.Queue;
-    default: return TPRepeatMode.Off;
+    case 'one':
+      return TPRepeatMode.Track;
+    case 'all':
+      return TPRepeatMode.Queue;
+    default:
+      return TPRepeatMode.Off;
   }
 }
 
@@ -32,7 +35,34 @@ function fail(error) {
 }
 
 function ok() {
-  if (usePlayerStore.getState().playbackError) usePlayerStore.getState().setPlaybackError(null);
+  if (usePlayerStore.getState().playbackError) {
+    usePlayerStore.getState().setPlaybackError(null);
+  }
+}
+
+let nativeSyncSeq = 0;
+let opChain = Promise.resolve();
+
+function enqueueOp(fn) {
+  const run = opChain.then(fn, fn);
+  opChain = run.catch(() => {});
+  return run;
+}
+
+async function withNativeSync(fn) {
+  nativeSyncSeq += 1;
+  const token = nativeSyncSeq;
+  usePlayerStore.getState().setSyncingNative(true);
+  try {
+    await TrackPlayer.setPlayWhenReady(false).catch(() => {});
+    return await fn();
+  } finally {
+    setTimeout(() => {
+      if (token === nativeSyncSeq) {
+        usePlayerStore.getState().setSyncingNative(false);
+      }
+    }, 350);
+  }
 }
 
 async function applyModes() {
@@ -41,130 +71,223 @@ async function applyModes() {
   await TrackPlayer.setRate(useSettingsStore.getState().playbackRate || 1).catch(() => {});
 }
 
-// Rebuild the native queue from the store (source of truth) and restore position.
-async function syncQueueToNative({ play = false } = {}) {
-  const s = usePlayerStore.getState();
-  await ensurePlayerSetup();
-  await TrackPlayer.reset();
-  if (s.queue.length === 0) return;
-  await TrackPlayer.add(s.queue.map(toTPTrack));
-  await applyModes();
-  if (s.currentIndex > 0) await TrackPlayer.skip(s.currentIndex);
-  if (s.positionMs > 0) await TrackPlayer.seekTo(s.positionMs / 1000).catch(() => {});
-  if (play || s.isPlaying) await TrackPlayer.play();
+async function getNativeActiveIndex() {
+  if (typeof TrackPlayer.getActiveTrackIndex === 'function') {
+    const idx = await TrackPlayer.getActiveTrackIndex().catch(() => null);
+    if (typeof idx === 'number' && idx >= 0) return idx;
+  }
+  if (typeof TrackPlayer.getCurrentTrack === 'function') {
+    const idx = await TrackPlayer.getCurrentTrack().catch(() => null);
+    if (typeof idx === 'number' && idx >= 0) return idx;
+  }
+  return null;
 }
 
-export async function playTracks(tracks, startIndex = 0, source = usePlayerStore.getState().queueSource) {
-  const snapshot = usePlayerStore.getState();
-  const rollback = { queue: snapshot.queue, currentIndex: snapshot.currentIndex, queueSource: snapshot.queueSource, isPlaying: snapshot.isPlaying };
-  try {
-    await ensurePlayerSetup();
-    usePlayerStore.getState().playTracks(tracks, startIndex, source);
-    const s = usePlayerStore.getState();
-    if (s.currentTrack() && !isEphemeralId(s.currentTrack().id)) {
-      useLibraryStore.getState().markPlayed(s.currentTrack().id);
-    }
+// Rebuild the native queue from the store (source of truth) and restore position.
+async function syncQueueToNative({ play = false, preservePosition = true } = {}) {
+  const s = usePlayerStore.getState();
+  await ensurePlayerSetup();
+  await withNativeSync(async () => {
     await TrackPlayer.reset();
-    if (s.queue.length === 0) return;
-    // Use the store queue (already shuffled if shuffle is on) so native and store stay in sync.
+    if (s.queue.length === 0) {
+      usePlayerStore.getState().setPlaying(false);
+      return;
+    }
     await TrackPlayer.add(s.queue.map(toTPTrack));
     await applyModes();
-    if (s.currentIndex > 0) await TrackPlayer.skip(s.currentIndex);
-    await TrackPlayer.play();
-    ok();
-  } catch (e) {
-    usePlayerStore.setState(rollback);
-    fail(e);
-  }
+    const targetIndex = Math.max(0, Math.min(s.currentIndex, s.queue.length - 1));
+    if (targetIndex > 0) {
+      await TrackPlayer.skip(targetIndex);
+    }
+    if (preservePosition && s.positionMs > 0) {
+      await TrackPlayer.seekTo(s.positionMs / 1000).catch(() => {});
+    }
+    if (play) {
+      await TrackPlayer.play();
+      usePlayerStore.getState().setPlaying(true);
+    }
+  });
+}
+
+export async function playTracks(
+  tracks,
+  startIndex = 0,
+  source = usePlayerStore.getState().queueSource
+) {
+  return enqueueOp(async () => {
+    const snapshot = usePlayerStore.getState();
+    const rollback = {
+      queue: snapshot.queue,
+      currentIndex: snapshot.currentIndex,
+      queueSource: snapshot.queueSource,
+      isPlaying: snapshot.isPlaying,
+      positionMs: snapshot.positionMs,
+    };
+    try {
+      await ensurePlayerSetup();
+      usePlayerStore.getState().playTracks(tracks, startIndex, source);
+      const s = usePlayerStore.getState();
+      const current = s.currentTrack();
+      if (current && !isEphemeralId(current.id)) {
+        useLibraryStore.getState().markPlayed(current.id);
+      }
+      await withNativeSync(async () => {
+        await TrackPlayer.reset();
+        if (s.queue.length === 0) return;
+        await TrackPlayer.add(s.queue.map(toTPTrack));
+        await applyModes();
+        const targetIndex = Math.max(0, Math.min(s.currentIndex, s.queue.length - 1));
+        if (targetIndex > 0) {
+          await TrackPlayer.skip(targetIndex);
+        }
+        await TrackPlayer.play();
+      });
+      usePlayerStore.getState().setPlaying(true);
+      ok();
+    } catch (e) {
+      usePlayerStore.setState(rollback);
+      fail(e);
+    }
+  });
 }
 
 export async function playTrack(track, source = usePlayerStore.getState().queueSource) {
-  const snapshot = usePlayerStore.getState();
-  const rollback = { queue: snapshot.queue, currentIndex: snapshot.currentIndex, queueSource: snapshot.queueSource, isPlaying: snapshot.isPlaying };
-  try {
-    await ensurePlayerSetup();
-    usePlayerStore.getState().playTrack(track, source);
-    const s = usePlayerStore.getState();
-    const idx = s.currentIndex;
-    if (idx < 0) return;
+  return enqueueOp(async () => {
+    const snapshot = usePlayerStore.getState();
+    const rollback = {
+      queue: snapshot.queue,
+      currentIndex: snapshot.currentIndex,
+      queueSource: snapshot.queueSource,
+      isPlaying: snapshot.isPlaying,
+      positionMs: snapshot.positionMs,
+    };
+    try {
+      await ensurePlayerSetup();
+      usePlayerStore.getState().playTrack(track, source);
+      const s = usePlayerStore.getState();
+      const idx = s.currentIndex;
+      if (idx < 0) return;
 
-    const tpQueue = await TrackPlayer.getQueue();
-    const expected = s.queue;
-    const matchesInsert = tpQueue.length === expected.length - 1 && tpQueue.every((tr, i) => tr.id === expected[i < idx ? i : i + 1]?.id);
-    if (matchesInsert) {
-      await TrackPlayer.add([toTPTrack(expected[idx])], idx);
-    } else {
-      await TrackPlayer.reset();
-      await TrackPlayer.add(expected.map(toTPTrack));
-      await applyModes();
+      await withNativeSync(async () => {
+        const tpQueue = await TrackPlayer.getQueue().catch(() => []);
+        const expected = s.queue;
+        const matchesInsert =
+          tpQueue.length === expected.length - 1 &&
+          tpQueue.every(
+            (tr, i) => tr.id === expected[i < idx ? i : i + 1]?.id
+          );
+        if (matchesInsert) {
+          await TrackPlayer.add([toTPTrack(expected[idx])], idx);
+        } else {
+          await TrackPlayer.reset();
+          await TrackPlayer.add(expected.map(toTPTrack));
+          await applyModes();
+        }
+        const activeIdx = await getNativeActiveIndex();
+        if (activeIdx !== idx) {
+          await TrackPlayer.skip(idx).catch(async () => {
+            await TrackPlayer.reset();
+            await TrackPlayer.add(expected.map(toTPTrack));
+            await applyModes();
+            if (idx > 0) await TrackPlayer.skip(idx);
+          });
+        }
+        await TrackPlayer.play();
+      });
+      usePlayerStore.getState().setPlaying(true);
+      ok();
+    } catch (e) {
+      usePlayerStore.setState(rollback);
+      fail(e);
     }
-    await TrackPlayer.skip(idx).catch(async () => {
-      await TrackPlayer.reset();
-      await TrackPlayer.add(expected.map(toTPTrack));
-      await applyModes();
-      await TrackPlayer.skip(idx);
-    });
-    await TrackPlayer.play();
-    ok();
-  } catch (e) {
-    usePlayerStore.setState(rollback);
-    fail(e);
-  }
+  });
 }
 
 // Warm-start "open with": append a temporary track at the end of the queue.
 export async function appendExternalTrack(track) {
-  const existing = usePlayerStore.getState().queue.findIndex((tr) => tr.id === track.id);
-  if (existing >= 0) {
-    await skipToIndex(existing);
-    return;
-  }
-  usePlayerStore.getState().addToQueue([track]);
-  const idx = usePlayerStore.getState().queue.length - 1;
-  try {
-    await ensurePlayerSetup();
-    await TrackPlayer.add([toTPTrack(track)]);
-    await TrackPlayer.skip(idx);
-    await TrackPlayer.play();
-    ok();
-  } catch (e) {
-    fail(e);
-  }
+  return enqueueOp(async () => {
+    const existing = usePlayerStore.getState().queue.findIndex((tr) => tr.id === track.id);
+    if (existing >= 0) {
+      await skipToIndexInternal(existing);
+      return;
+    }
+    usePlayerStore.getState().addToQueue([track]);
+    const idx = usePlayerStore.getState().queue.length - 1;
+    try {
+      await ensurePlayerSetup();
+      await withNativeSync(async () => {
+        await TrackPlayer.add([toTPTrack(track)]);
+        await TrackPlayer.skip(idx);
+        await TrackPlayer.play();
+      });
+      usePlayerStore.getState().setCurrentIndex(idx);
+      usePlayerStore.getState().setPlaying(true);
+      ok();
+    } catch (e) {
+      fail(e);
+    }
+  });
 }
 
 export async function togglePlay() {
-  const s = usePlayerStore.getState();
-  try {
-    await ensurePlayerSetup();
-    if (s.isPlaying) {
-      await TrackPlayer.pause();
-      usePlayerStore.getState().setPlaying(false);
-    } else {
-      const q = await TrackPlayer.getQueue();
-      if (q.length === 0 && s.queue.length > 0) {
-        await TrackPlayer.add(s.queue.map(toTPTrack));
-        await applyModes();
-        if (s.currentIndex > 0) await TrackPlayer.skip(s.currentIndex);
-        if (s.positionMs > 0) await TrackPlayer.seekTo(s.positionMs / 1000).catch(() => {});
-      } else if (s.currentIndex >= 0) {
-        await TrackPlayer.skip(s.currentIndex).catch(() => {});
+  return enqueueOp(async () => {
+    const s = usePlayerStore.getState();
+    try {
+      await ensurePlayerSetup();
+      if (s.isPlaying) {
+        await TrackPlayer.pause();
+        usePlayerStore.getState().setPlaying(false);
+      } else {
+        if (s.queue.length === 0) return;
+        const q = await TrackPlayer.getQueue().catch(() => []);
+        const targetIndex = Math.max(0, Math.min(s.currentIndex, s.queue.length - 1));
+
+        if (q.length !== s.queue.length) {
+          await syncQueueToNative({ play: true, preservePosition: true });
+          ok();
+          return;
+        }
+
+        const activeIdx = await getNativeActiveIndex();
+        if (activeIdx !== null && activeIdx !== targetIndex) {
+          await withNativeSync(async () => {
+            await TrackPlayer.skip(targetIndex);
+            if (s.positionMs > 0) {
+              await TrackPlayer.seekTo(s.positionMs / 1000).catch(() => {});
+            }
+            await TrackPlayer.play();
+          });
+        } else {
+          await applyModes();
+          await TrackPlayer.play();
+        }
+        usePlayerStore.getState().setPlaying(true);
       }
-      await TrackPlayer.play();
-      usePlayerStore.getState().setPlaying(true);
+      ok();
+    } catch (e) {
+      fail(e);
     }
-    ok();
-  } catch (e) {
-    fail(e);
-  }
+  });
 }
 
-export async function skipToIndex(index) {
-  const prevIndex = usePlayerStore.getState().currentIndex;
+async function skipToIndexInternal(index) {
+  const s = usePlayerStore.getState();
+  if (index < 0 || index >= s.queue.length) return;
+  const prevIndex = s.currentIndex;
   usePlayerStore.getState().setCurrentIndex(index);
   try {
     await ensurePlayerSetup();
-    await TrackPlayer.skip(index);
-    await TrackPlayer.play();
+    await withNativeSync(async () => {
+      const q = await TrackPlayer.getQueue().catch(() => []);
+      if (q.length !== s.queue.length) {
+        await TrackPlayer.reset();
+        await TrackPlayer.add(s.queue.map(toTPTrack));
+        await applyModes();
+      }
+      await TrackPlayer.skip(index);
+      await TrackPlayer.play();
+    });
+    usePlayerStore.getState().setPlaying(true);
     ok();
   } catch (e) {
     usePlayerStore.getState().setCurrentIndex(prevIndex);
@@ -172,44 +295,92 @@ export async function skipToIndex(index) {
   }
 }
 
+export async function skipToIndex(index) {
+  return enqueueOp(() => skipToIndexInternal(index));
+}
+
 export async function next() {
-  const idx = usePlayerStore.getState().next();
-  if (idx < 0) {
-    await TrackPlayer.pause().catch(() => {});
-    return;
-  }
-  const mode = usePlayerStore.getState().repeat;
-  if (mode === 'one') {
-    await TrackPlayer.seekTo(0);
-    await TrackPlayer.play();
-    return;
-  }
-  await TrackPlayer.skipToNext().catch(async () => { await TrackPlayer.skip(idx).catch(() => {}); });
-  await TrackPlayer.play().catch(() => {});
+  return enqueueOp(async () => {
+    const mode = usePlayerStore.getState().repeat;
+    if (mode === 'one') {
+      try {
+        await TrackPlayer.seekTo(0);
+        usePlayerStore.getState().setProgress(0);
+        await TrackPlayer.play();
+        usePlayerStore.getState().setPlaying(true);
+        ok();
+      } catch (e) {
+        fail(e);
+      }
+      return;
+    }
+
+    const idx = usePlayerStore.getState().next();
+    if (idx < 0) {
+      await TrackPlayer.pause().catch(() => {});
+      usePlayerStore.getState().setPlaying(false);
+      return;
+    }
+
+    try {
+      await withNativeSync(async () => {
+        await TrackPlayer.skipToNext().catch(async () => {
+          await TrackPlayer.skip(idx);
+        });
+        await TrackPlayer.play();
+      });
+      usePlayerStore.getState().setPlaying(true);
+      ok();
+    } catch (e) {
+      fail(e);
+    }
+  });
 }
 
 export async function prev() {
-  const s = usePlayerStore.getState();
-  if (s.positionMs > 3000 || s.repeat === 'one') {
-    await TrackPlayer.seekTo(0);
-    usePlayerStore.getState().setProgress(0);
-    return;
-  }
-  const idx = usePlayerStore.getState().prev();
-  if (idx < 0) return;
-  await TrackPlayer.skipToPrevious().catch(async () => { await TrackPlayer.skip(idx).catch(() => {}); });
-  await TrackPlayer.play().catch(() => {});
+  return enqueueOp(async () => {
+    const s = usePlayerStore.getState();
+    if (s.positionMs > 3000 || s.repeat === 'one') {
+      try {
+        await TrackPlayer.seekTo(0);
+        usePlayerStore.getState().setProgress(0);
+        ok();
+      } catch (e) {
+        fail(e);
+      }
+      return;
+    }
+
+    const idx = usePlayerStore.getState().prev();
+    if (idx < 0) return;
+
+    try {
+      await withNativeSync(async () => {
+        await TrackPlayer.skipToPrevious().catch(async () => {
+          await TrackPlayer.skip(idx);
+        });
+        await TrackPlayer.play();
+      });
+      usePlayerStore.getState().setPlaying(true);
+      ok();
+    } catch (e) {
+      fail(e);
+    }
+  });
 }
 
 export async function seekTo(ms) {
-  const clamped = Math.max(0, ms);
-  try {
-    await TrackPlayer.seekTo(clamped / 1000);
-    usePlayerStore.getState().setProgress(clamped);
-    ok();
-  } catch (e) {
-    fail(e);
-  }
+  return enqueueOp(async () => {
+    const clamped = Math.max(0, Number.isFinite(ms) ? ms : 0);
+    try {
+      await ensurePlayerSetup();
+      await TrackPlayer.seekTo(clamped / 1000);
+      usePlayerStore.getState().setProgress(clamped);
+      ok();
+    } catch (e) {
+      fail(e);
+    }
+  });
 }
 
 export async function applyRepeat(mode) {
@@ -219,71 +390,96 @@ export async function applyRepeat(mode) {
 
 export async function cycleRepeat() {
   const order = ['off', 'all', 'one'];
-  const nextMode = order[(order.indexOf(usePlayerStore.getState().repeat) + 1) % order.length];
+  const nextMode =
+    order[(order.indexOf(usePlayerStore.getState().repeat) + 1) % order.length];
   await applyRepeat(nextMode);
 }
 
 export async function toggleShuffle() {
-  usePlayerStore.getState().toggleShuffle();
-  try {
-    await syncQueueToNative();
-    ok();
-  } catch (e) {
-    fail(e);
-  }
+  return enqueueOp(async () => {
+    const wasPlaying = usePlayerStore.getState().isPlaying;
+    usePlayerStore.getState().toggleShuffle();
+    try {
+      await syncQueueToNative({ play: wasPlaying, preservePosition: true });
+      ok();
+    } catch (e) {
+      fail(e);
+    }
+  });
 }
 
 export async function addToQueue(tracks) {
-  const before = usePlayerStore.getState().queue.length;
-  usePlayerStore.getState().addToQueue(tracks);
-  const accepted = usePlayerStore.getState().queue.slice(before);
-  if (accepted.length === 0) return;
-  try {
-    await ensurePlayerSetup();
-    await TrackPlayer.add(accepted.map(toTPTrack));
-  } catch (e) {
-    fail(e);
-  }
+  return enqueueOp(async () => {
+    const before = usePlayerStore.getState().queue.length;
+    usePlayerStore.getState().addToQueue(tracks);
+    const accepted = usePlayerStore.getState().queue.slice(before);
+    if (accepted.length === 0) return;
+    try {
+      await ensurePlayerSetup();
+      await TrackPlayer.add(accepted.map(toTPTrack));
+      ok();
+    } catch (e) {
+      fail(e);
+    }
+  });
 }
 
 export async function playNextInQueue(tracks) {
-  usePlayerStore.getState().playNext(tracks);
-  const s = usePlayerStore.getState();
-  const start = Math.max(0, s.currentIndex + 1);
-  const accepted = s.queue.slice(start, start + tracks.length);
-  if (accepted.length === 0) return;
-  try {
-    await ensurePlayerSetup();
-    await TrackPlayer.add(accepted.map(toTPTrack), start);
-  } catch (e) {
-    fail(e);
-  }
+  return enqueueOp(async () => {
+    usePlayerStore.getState().playNext(tracks);
+    const s = usePlayerStore.getState();
+    const start = Math.max(0, s.currentIndex + 1);
+    const accepted = s.queue.slice(start, start + tracks.length);
+    if (accepted.length === 0) return;
+    try {
+      await ensurePlayerSetup();
+      await TrackPlayer.add(accepted.map(toTPTrack), start);
+      ok();
+    } catch (e) {
+      fail(e);
+    }
+  });
 }
 
 export async function removeFromQueue(index) {
-  usePlayerStore.getState().removeFromQueue(index);
-  if (usePlayerStore.getState().queue.length === 0) {
-    await TrackPlayer.reset().catch(() => {});
-    return;
-  }
-  await syncQueueToNative().catch((e) => fail(e));
+  return enqueueOp(async () => {
+    const wasPlaying = usePlayerStore.getState().isPlaying;
+    usePlayerStore.getState().removeFromQueue(index);
+    if (usePlayerStore.getState().queue.length === 0) {
+      await TrackPlayer.reset().catch(() => {});
+      usePlayerStore.getState().setPlaying(false);
+      return;
+    }
+    await syncQueueToNative({ play: wasPlaying, preservePosition: true }).catch((e) =>
+      fail(e)
+    );
+  });
 }
 
 export async function moveInQueue(from, to) {
   if (from === to) return;
-  usePlayerStore.getState().moveInQueue(from, to);
-  await syncQueueToNative().catch((e) => fail(e));
+  return enqueueOp(async () => {
+    const wasPlaying = usePlayerStore.getState().isPlaying;
+    usePlayerStore.getState().moveInQueue(from, to);
+    await syncQueueToNative({ play: wasPlaying, preservePosition: true }).catch((e) =>
+      fail(e)
+    );
+  });
 }
 
 export async function clearQueue() {
-  usePlayerStore.getState().clearQueue();
-  await TrackPlayer.reset().catch(() => {});
+  return enqueueOp(async () => {
+    usePlayerStore.getState().clearQueue();
+    await TrackPlayer.reset().catch(() => {});
+  });
 }
 
 export async function pause() {
-  await ensurePlayerSetup();
-  await TrackPlayer.pause().catch(() => {});
-  usePlayerStore.getState().setPlaying(false);
+  return enqueueOp(async () => {
+    await ensurePlayerSetup();
+    await TrackPlayer.pause().catch(() => {});
+    usePlayerStore.getState().setPlaying(false);
+  });
 }
 
 export async function setRate(rate) {
