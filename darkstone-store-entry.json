@@ -1,0 +1,12 @@
+{
+  "id": "tinvia-mobile",
+  "name": "TINVIA",
+  "packageName": "io.github.defacesh.tinviamobile",
+  "repo": "defacesh/tinvia-mobile",
+  "platform": "android",
+  "category": "Müzik",
+  "summary": "Yerel müzik dosyalarını hızlı ve sade bir arayüzle çalan Android müzik oynatıcı.",
+  "iconUrl": "https://raw.githubusercontent.com/defacesh/tinvia-mobile/main/assets/logo.png",
+  "featureGraphicUrl": "",
+  "screenshots": []
+}
